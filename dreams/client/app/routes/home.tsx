@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 export function meta({}: Route.MetaArgs) {
   return [
     { title: "Lucid Signal - Alpha Trading Signal Agent" },
-    { name: "description", content: "Alpha Trading Signal Agent on Lucid - Funding rate arbitrage, whale alerts, memecoin alerts, and yield opportunities" },
+    { name: "description", content: "Alpha Trading Signal Agent on Lucid - Funding rate arbitrage, memecoin alerts, and yield opportunities" },
   ];
 }
 
@@ -36,12 +36,6 @@ export default function Home() {
       title: "Funding Rate Arbitrage",
       description: "Get funding rate arbitrage signals based on technical analysis and funding rates across multiple exchanges (Hyperliquid, Extended, Paradex, Binance Futures) with AI-powered trading recommendations.",
       icon: "📊",
-    },
-    {
-      path: "/whale",
-      title: "Whale Alerts",
-      description: "Monitor large transactions ($100k+ USD) on Solana and Starknet networks. Track whale movements and identify significant market activity.",
-      icon: "🐋",
     },
     {
       path: "/memecoin",
@@ -100,7 +94,7 @@ export default function Home() {
             alignItems: "center",
           }}>
             <a
-              href="https://twitter.com"
+              href="https://x.com/use_lucid"
               target="_blank"
               rel="noopener noreferrer"
               style={{
@@ -124,7 +118,7 @@ export default function Home() {
               X/Twitter
             </a>
             <a
-              href="https://github.com"
+              href="https://github.com/MakindeAhmed2110/lucid-signal"
               target="_blank"
               rel="noopener noreferrer"
               style={{

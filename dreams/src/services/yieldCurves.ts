@@ -101,62 +101,76 @@ async function fetchDefiLlamaYields(): Promise<YieldOpportunity[]> {
     });
 
     if (!response.ok) {
+      console.error(`DeFi Llama API error: ${response.status} ${response.statusText}`);
       throw new Error(`DeFi Llama API error: ${response.status}`);
     }
 
     const data = await response.json();
     const opportunities: YieldOpportunity[] = [];
 
+    // Handle different response formats
+    let pools: any[] = [];
     if (data.status === "success" && Array.isArray(data.data)) {
-      for (const pool of data.data) {
-        const projectLower = (pool.project || "").toLowerCase();
-        
-        const isAave = projectLower.includes("aave");
-        const isCurve = projectLower.includes("curve") || projectLower.includes("convex");
-        const isPendle = projectLower.includes("pendle");
-
-        if (!isAave && !isCurve && !isPendle) continue;
-
-        if (!pool.apy || pool.apy <= 0) continue;
-        if (!pool.tvlUsd || pool.tvlUsd < 100000) continue;
-
-        let platform = "Other";
-        if (isAave) platform = "Aave";
-        else if (isCurve) platform = "Curve";
-        else if (isPendle) platform = "Pendle";
-
-        let riskLevel: "low" | "medium" | "high" = "medium";
-        if (pool.tvlUsd > 100000000) riskLevel = "low";
-        else if (pool.tvlUsd > 10000000) riskLevel = "medium";
-        else riskLevel = "high";
-
-        let type: "lending" | "liquidity" | "staking" | "yield_trading" = "lending";
-        if (isAave) type = "lending";
-        else if (isCurve) type = "liquidity";
-        else if (isPendle) type = "yield_trading";
-
-        opportunities.push({
-          poolId: pool.pool || "",
-          platform,
-          protocol: pool.project || "",
-          asset: pool.symbol || "Unknown",
-          chain: pool.chain || "Unknown",
-          apy: pool.apy || 0,
-          apyBase: pool.apyBase || 0,
-          apyReward: pool.apyReward || 0,
-          tvl: pool.tvlUsd || 0,
-          rewardTokens: pool.rewardTokens || [],
-          riskLevel,
-          type,
-          url: pool.url,
-          predictions: pool.predictions ? {
-            predictedClass: pool.predictions.predictedClass,
-            predictedProbability: pool.predictions.predictedProbability,
-          } : undefined,
-        });
-      }
+      pools = data.data;
+    } else if (Array.isArray(data)) {
+      pools = data;
+    } else if (data.data && Array.isArray(data.data)) {
+      pools = data.data;
+    } else {
+      console.warn("Unexpected DeFi Llama API response format:", Object.keys(data));
+      return [];
     }
 
+    for (const pool of pools) {
+      const projectLower = (pool.project || "").toLowerCase();
+      
+      const isAave = projectLower.includes("aave");
+      const isCurve = projectLower.includes("curve") || projectLower.includes("convex");
+      const isPendle = projectLower.includes("pendle");
+
+      if (!isAave && !isCurve && !isPendle) continue;
+
+      // More lenient filtering - allow pools with lower TVL
+      if (!pool.apy || pool.apy <= 0) continue;
+      if (!pool.tvlUsd || pool.tvlUsd < 50000) continue; // Lowered from 100k to 50k
+
+      let platform = "Other";
+      if (isAave) platform = "Aave";
+      else if (isCurve) platform = "Curve";
+      else if (isPendle) platform = "Pendle";
+
+      let riskLevel: "low" | "medium" | "high" = "medium";
+      if (pool.tvlUsd > 100000000) riskLevel = "low";
+      else if (pool.tvlUsd > 10000000) riskLevel = "medium";
+      else riskLevel = "high";
+
+      let type: "lending" | "liquidity" | "staking" | "yield_trading" = "lending";
+      if (isAave) type = "lending";
+      else if (isCurve) type = "liquidity";
+      else if (isPendle) type = "yield_trading";
+
+      opportunities.push({
+        poolId: pool.pool || pool.poolId || "",
+        platform,
+        protocol: pool.project || "",
+        asset: pool.symbol || "Unknown",
+        chain: pool.chain || "Unknown",
+        apy: pool.apy || 0,
+        apyBase: pool.apyBase || 0,
+        apyReward: pool.apyReward || 0,
+        tvl: pool.tvlUsd || 0,
+        rewardTokens: pool.rewardTokens || [],
+        riskLevel,
+        type,
+        url: pool.url,
+        predictions: pool.predictions ? {
+          predictedClass: pool.predictions.predictedClass,
+          predictedProbability: pool.predictions.predictedProbability,
+        } : undefined,
+      });
+    }
+
+    console.log(`Fetched ${opportunities.length} yield opportunities from DeFi Llama`);
     return opportunities;
   } catch (error) {
     console.error("DeFi Llama fetch error:", error);

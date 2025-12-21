@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { invokeEntrypoint } from "../lib/api";
 import { useWallet } from "../lib/useWallet";
 
@@ -17,28 +17,21 @@ interface MemecoinData {
   contractAddress: string;
   isHot: boolean;
   riskLevel: "low" | "medium" | "high" | "extreme";
+  aiAnalysis?: AIAnalysis | null;
 }
 
-interface MemecoinAlert {
-  type: "pump" | "dump" | "volume_spike" | "new_listing";
-  coin: MemecoinData;
-  message: string;
-  timestamp: string;
+interface AIAnalysis {
+  sentiment: "bullish" | "bearish" | "neutral";
+  score: number;
+  summary: string;
+  keyFactors: string[];
+  buySignal: boolean;
 }
 
-interface NetworkData {
-  network: string;
-  coins: MemecoinData[];
-  alerts: MemecoinAlert[];
-}
-
-interface SummaryData {
-  totalMarketCap: number;
-  total24hVolume: number;
-  topGainers: MemecoinData[];
-  topLosers: MemecoinData[];
-  hotCoins: MemecoinData[];
-  activeAlerts: MemecoinAlert[];
+interface MemecoinResponse {
+  trendingTokens: MemecoinData[];
+  newListings: MemecoinData[];
+  network?: string;
 }
 
 export function MemecoinAlerts() {
@@ -46,8 +39,18 @@ export function MemecoinAlerts() {
   const [network, setNetwork] = useState<"solana" | "ethereum" | "all">("all");
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [result, setResult] = useState<NetworkData | SummaryData | MemecoinData | null>(null);
+  const [result, setResult] = useState<MemecoinResponse | MemecoinData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
 
   const handleFetch = async () => {
     if (!isConnected || !walletClient) {
@@ -81,7 +84,7 @@ export function MemecoinAlerts() {
         throw new Error("Unexpected response format");
       }
     } catch (err: any) {
-      let errorMessage = "Failed to fetch memecoin alerts. Please try again.";
+      let errorMessage = "Failed to fetch memecoins. Please try again.";
       if (err instanceof Error) {
         errorMessage = err.message;
       } else if (typeof err === "string") {
@@ -114,255 +117,339 @@ export function MemecoinAlerts() {
     return "#dc3545";
   };
 
-  const renderSummary = (data: SummaryData) => (
+  const renderTokenCard = (coin: MemecoinData, isNewListing: boolean = false) => {
+    const aiAnalysis = coin.aiAnalysis;
+    const sentimentColor = aiAnalysis?.sentiment === 'bullish' ? '#35c19f' : 
+                          aiAnalysis?.sentiment === 'bearish' ? '#ff6b6b' : 
+                          'rgba(255, 255, 255, 0.6)';
+    
+    return (
+      <div
+        key={coin.contractAddress}
+        style={{
+          padding: "1.5rem",
+          backgroundColor: "rgba(255, 255, 255, 0.03)",
+          backdropFilter: "blur(20px)",
+          borderRadius: "1rem",
+          border: `1px solid ${isNewListing ? 'rgba(255, 193, 7, 0.4)' : 'rgba(53, 193, 159, 0.2)'}`,
+          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+          transition: "all 0.3s ease",
+          position: "relative",
+          overflow: "hidden",
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.transform = "translateY(-4px)";
+          e.currentTarget.style.borderColor = isNewListing ? 'rgba(255, 193, 7, 0.6)' : 'rgba(53, 193, 159, 0.4)';
+          e.currentTarget.style.boxShadow = "0 8px 32px rgba(0, 0, 0, 0.3)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.transform = "translateY(0)";
+          e.currentTarget.style.borderColor = isNewListing ? 'rgba(255, 193, 7, 0.4)' : 'rgba(53, 193, 159, 0.2)';
+          e.currentTarget.style.boxShadow = "none";
+        }}
+      >
+        {isNewListing && (
+          <div style={{
+            position: "absolute",
+            top: "0.75rem",
+            right: "0.75rem",
+            padding: "0.25rem 0.75rem",
+            backgroundColor: "rgba(255, 193, 7, 0.2)",
+            color: "#ffc107",
+            borderRadius: "0.5rem",
+            fontSize: "0.75rem",
+            fontWeight: "bold",
+            textTransform: "uppercase",
+          }}>
+            🆕 New
+          </div>
+        )}
+        
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1rem" }}>
+          <div>
+            <h3 style={{ margin: 0, color: "#fff", fontSize: "1.5rem", fontWeight: "bold" }}>
+              {coin.symbol}
+            </h3>
+            <p style={{ margin: "0.25rem 0 0 0", color: "rgba(255, 255, 255, 0.6)", fontSize: "0.875rem" }}>
+              {coin.name}
+            </p>
+          </div>
+          <div style={{ 
+            padding: "0.5rem 1rem", 
+            backgroundColor: "rgba(53, 193, 159, 0.1)",
+            borderRadius: "0.5rem",
+            fontSize: "0.75rem",
+            textTransform: "capitalize",
+            color: "#35c19f",
+          }}>
+            {coin.network}
+          </div>
+        </div>
+
+        <div style={{ marginBottom: "1rem" }}>
+          <div style={{ fontSize: "1.75rem", fontWeight: "bold", marginBottom: "0.5rem", color: "#fff" }}>
+            ${coin.price.toFixed(8)}
+          </div>
+          <div style={{ 
+            display: "flex", 
+            gap: "1rem", 
+            fontSize: "0.875rem",
+            color: "rgba(255, 255, 255, 0.7)",
+          }}>
+            <span style={{ color: coin.priceChange24h >= 0 ? "#35c19f" : "#ff6b6b" }}>
+              24h: {formatPercent(coin.priceChange24h)}
+            </span>
+            <span style={{ color: coin.priceChange1h >= 0 ? "#35c19f" : "#ff6b6b" }}>
+              1h: {formatPercent(coin.priceChange1h)}
+            </span>
+          </div>
+        </div>
+
+        {aiAnalysis && (
+          <div style={{
+            marginBottom: "1rem",
+            padding: "1rem",
+            backgroundColor: "rgba(0, 0, 0, 0.3)",
+            borderRadius: "0.75rem",
+            border: `1px solid ${sentimentColor}40`,
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
+              <span style={{ 
+                fontSize: "0.875rem", 
+                fontWeight: "bold",
+                color: sentimentColor,
+                textTransform: "uppercase",
+              }}>
+                {aiAnalysis.sentiment} {aiAnalysis.buySignal && '🟢'}
+              </span>
+              <span style={{ 
+                fontSize: "0.875rem", 
+                color: sentimentColor,
+              }}>
+                Score: {aiAnalysis.score}/100
+              </span>
+            </div>
+            <p style={{ 
+              margin: "0.5rem 0", 
+              color: "rgba(255, 255, 255, 0.9)",
+              fontSize: "0.875rem",
+              lineHeight: "1.4",
+            }}>
+              {aiAnalysis.summary}
+            </p>
+            {aiAnalysis.keyFactors && aiAnalysis.keyFactors.length > 0 && (
+              <div style={{ marginTop: "0.75rem", fontSize: "0.75rem", color: "rgba(255, 255, 255, 0.7)" }}>
+                {aiAnalysis.keyFactors.slice(0, 2).map((factor, idx) => (
+                  <div key={idx} style={{ marginTop: "0.25rem" }}>• {factor}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{ 
+          display: "grid", 
+          gridTemplateColumns: "1fr 1fr", 
+          gap: "0.75rem",
+          fontSize: "0.75rem",
+          color: "rgba(255, 255, 255, 0.7)",
+        }}>
+          <div>
+            <div style={{ color: "rgba(255, 255, 255, 0.5)" }}>Volume</div>
+            <div style={{ color: "#fff", fontWeight: "500" }}>{formatUsd(coin.volume24h)}</div>
+          </div>
+          <div>
+            <div style={{ color: "rgba(255, 255, 255, 0.5)" }}>Liquidity</div>
+            <div style={{ color: "#fff", fontWeight: "500" }}>{formatUsd(coin.liquidity)}</div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: "1rem", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span
+            style={{
+              padding: "0.375rem 0.75rem",
+              backgroundColor: getRiskColor(coin.riskLevel) + "30",
+              color: getRiskColor(coin.riskLevel),
+              borderRadius: "0.5rem",
+              fontSize: "0.75rem",
+              textTransform: "uppercase",
+              fontWeight: "500",
+            }}
+          >
+            {coin.riskLevel} Risk
+          </span>
+          {coin.isHot && (
+            <span style={{ fontSize: "1.25rem" }}>🔥</span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderMemecoinData = (data: MemecoinResponse) => (
     <div>
+      {data.trendingTokens && data.trendingTokens.length > 0 && (
+        <div style={{ marginBottom: "3rem" }}>
+          <h2 style={{ 
+            fontSize: "2.5rem", 
+            marginBottom: "1.5rem",
+            color: "#fff",
+            fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+            fontWeight: "bold",
+          }}>
+            📈 Trending Tokens Worth Buying
+          </h2>
+          <div style={{ 
+            display: "grid", 
+            gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", 
+            gap: "1.5rem",
+            width: "100%",
+          }}>
+            {data.trendingTokens.map((coin) => renderTokenCard(coin, false))}
+          </div>
+          {data.trendingTokens.length === 0 && (
+            <div style={{
+              padding: "2rem",
+              textAlign: "center",
+              color: "rgba(255, 255, 255, 0.6)",
+            }}>
+              No trending tokens found. Try selecting a specific network.
+            </div>
+          )}
+        </div>
+      )}
+
+      {data.newListings && data.newListings.length > 0 && (
+        <div>
+          <h2 style={{ 
+            fontSize: "2.5rem", 
+            marginBottom: "1.5rem",
+            color: "#fff",
+            fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+            fontWeight: "bold",
+          }}>
+            🆕 New Listings
+          </h2>
+          <div style={{ 
+            display: "grid", 
+            gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", 
+            gap: "1.5rem",
+            width: "100%",
+          }}>
+            {data.newListings.map((coin) => renderTokenCard(coin, true))}
+          </div>
+          {data.newListings.length === 0 && (
+            <div style={{
+              padding: "2rem",
+              textAlign: "center",
+              color: "rgba(255, 255, 255, 0.6)",
+            }}>
+              No new listings found. Try selecting a specific network.
+            </div>
+          )}
+        </div>
+      )}
+
+      {(!data.trendingTokens || data.trendingTokens.length === 0) && 
+       (!data.newListings || data.newListings.length === 0) && (
+        <div style={{
+          padding: "3rem",
+          textAlign: "center",
+          color: "rgba(255, 255, 255, 0.6)",
+          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+        }}>
+          No tokens found. Try selecting a different network.
+        </div>
+      )}
+    </div>
+  );
+
+  const renderSingleCoin = (coin: MemecoinData) => {
+    const aiAnalysis = coin.aiAnalysis;
+    return (
       <div style={{ 
-        marginBottom: "2rem", 
         padding: "2rem", 
         backgroundColor: "rgba(255, 255, 255, 0.05)",
         backdropFilter: "blur(20px)",
         borderRadius: "1rem",
         border: "1px solid rgba(53, 193, 159, 0.2)",
+        boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
+        fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
       }}>
         <h2 style={{ 
           fontSize: "2rem", 
           marginBottom: "1.5rem",
           color: "#fff",
-          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
         }}>
-          Market Summary
+          {coin.name} ({coin.symbol})
         </h2>
         <div style={{ 
           display: "grid", 
           gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
           gap: "1.5rem",
-          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+          color: "rgba(255, 255, 255, 0.8)",
+          marginBottom: aiAnalysis ? "2rem" : "0",
         }}>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>Total Market Cap:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatUsd(data.totalMarketCap)}</span>
+          <div>
+            <strong style={{ color: "#35c19f" }}>Price:</strong>{" "}
+            <span style={{ color: "#fff" }}>${coin.price.toFixed(6)}</span>
           </div>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>24h Volume:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatUsd(data.total24hVolume)}</span>
+          <div style={{ color: coin.priceChange24h >= 0 ? "#35c19f" : "#ff6b6b" }}>
+            <strong style={{ color: "#35c19f" }}>24h Change:</strong> {formatPercent(coin.priceChange24h)}
           </div>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>Active Alerts:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{data.activeAlerts.length}</span>
+          <div>
+            <strong style={{ color: "#35c19f" }}>Market Cap:</strong>{" "}
+            <span style={{ color: "#fff" }}>{formatUsd(coin.marketCap)}</span>
           </div>
-        </div>
-      </div>
-
-      {data.hotCoins && data.hotCoins.length > 0 && (
-        <div style={{ marginBottom: "2rem" }}>
-          <h2 style={{ fontSize: "1.5rem", marginBottom: "1rem" }}>🔥 Hot Coins</h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "1rem" }}>
-            {data.hotCoins.map((coin, idx) => (
-              <div
-                key={idx}
-                style={{
-                  padding: "1rem",
-                  backgroundColor: "#f8f9fa",
-                  borderRadius: "0.5rem",
-                  border: "1px solid #dee2e6",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-                  <h3 style={{ margin: 0 }}>{coin.symbol}</h3>
-                  <span style={{ fontSize: "0.875rem", color: "#666", textTransform: "capitalize" }}>
-                    {coin.network}
-                  </span>
-                </div>
-                <div style={{ fontSize: "1.25rem", fontWeight: "bold", marginBottom: "0.5rem" }}>
-                  ${coin.price.toFixed(6)}
-                </div>
-                <div style={{ color: coin.priceChange24h >= 0 ? "#28a745" : "#dc3545" }}>
-                  {formatPercent(coin.priceChange24h)} (24h)
-                </div>
-                <div style={{ fontSize: "0.875rem", color: "#666", marginTop: "0.5rem" }}>
-                  MCap: {formatUsd(coin.marketCap)} | Vol: {formatUsd(coin.volume24h)}
-                </div>
-                <div style={{ marginTop: "0.5rem" }}>
-                  <span
-                    style={{
-                      padding: "0.25rem 0.5rem",
-                      backgroundColor: getRiskColor(coin.riskLevel),
-                      color: "white",
-                      borderRadius: "0.25rem",
-                      fontSize: "0.75rem",
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    {coin.riskLevel} Risk
-                  </span>
-                </div>
-              </div>
-            ))}
+          <div>
+            <strong style={{ color: "#35c19f" }}>Volume 24h:</strong>{" "}
+            <span style={{ color: "#fff" }}>{formatUsd(coin.volume24h)}</span>
+          </div>
+          <div>
+            <strong style={{ color: "#35c19f" }}>Network:</strong>{" "}
+            <span style={{ color: "#fff", textTransform: "capitalize" }}>{coin.network}</span>
+          </div>
+          <div>
+            <strong style={{ color: "#35c19f" }}>Risk Level:</strong>{" "}
+            <span style={{ color: getRiskColor(coin.riskLevel) }}>{coin.riskLevel.toUpperCase()}</span>
           </div>
         </div>
-      )}
-
-      {data.activeAlerts && data.activeAlerts.length > 0 && (
-        <div>
-          <h2 style={{ 
-            fontSize: "2rem", 
-            marginBottom: "1.5rem",
-            color: "#fff",
-            fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+        {aiAnalysis && (
+          <div style={{
+            marginTop: "2rem",
+            padding: "1.5rem",
+            backgroundColor: "rgba(0, 0, 0, 0.3)",
+            borderRadius: "0.75rem",
+            border: `1px solid ${aiAnalysis.sentiment === 'bullish' ? 'rgba(53, 193, 159, 0.4)' : aiAnalysis.sentiment === 'bearish' ? 'rgba(255, 107, 107, 0.4)' : 'rgba(255, 255, 255, 0.2)'}`,
           }}>
-            🚨 Active Alerts
-          </h2>
-          <div style={{ display: "grid", gap: "1rem" }}>
-            {data.activeAlerts.map((alert, idx) => (
-              <div
-                key={idx}
-                style={{
-                  padding: "1.5rem",
-                  backgroundColor: "transparent",
-                  borderRadius: "0.75rem",
-                  border: `2px solid ${alert.type === "pump" ? "rgba(53, 193, 159, 0.5)" : alert.type === "dump" ? "rgba(255, 107, 107, 0.5)" : "rgba(255, 193, 7, 0.5)"}`,
-                  fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-                }}
-              >
-                <div style={{ 
-                  fontWeight: "bold", 
-                  marginBottom: "0.75rem",
-                  color: alert.type === "pump" ? "#35c19f" : alert.type === "dump" ? "#ff6b6b" : "#ffc107",
-                  fontSize: "1.1rem",
-                }}>
-                  {alert.type.toUpperCase().replace("_", " ")}: {alert.coin.symbol}
-                </div>
-                <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>{alert.message}</div>
+            <h3 style={{ 
+              color: aiAnalysis.sentiment === 'bullish' ? '#35c19f' : aiAnalysis.sentiment === 'bearish' ? '#ff6b6b' : 'rgba(255, 255, 255, 0.8)',
+              marginBottom: "1rem",
+              fontSize: "1.25rem",
+            }}>
+              AI Analysis {aiAnalysis.buySignal && '🟢'}
+            </h3>
+            <p style={{ color: "rgba(255, 255, 255, 0.9)", marginBottom: "1rem", lineHeight: "1.6" }}>
+              {aiAnalysis.summary}
+            </p>
+            {aiAnalysis.keyFactors && aiAnalysis.keyFactors.length > 0 && (
+              <div>
+                <strong style={{ color: "#35c19f", display: "block", marginBottom: "0.5rem" }}>Key Factors:</strong>
+                <ul style={{ margin: 0, paddingLeft: "1.5rem", color: "rgba(255, 255, 255, 0.8)" }}>
+                  {aiAnalysis.keyFactors.map((factor, idx) => (
+                    <li key={idx} style={{ marginBottom: "0.25rem" }}>{factor}</li>
+                  ))}
+                </ul>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const renderNetworkData = (data: NetworkData) => (
-    <div>
-      <h2 style={{ 
-        fontSize: "2rem", 
-        marginBottom: "1.5rem", 
-        textTransform: "capitalize",
-        color: "#fff",
-        fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-      }}>
-        {data.network} Memecoins
-      </h2>
-      {data.coins && data.coins.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: "1.5rem", marginBottom: "2rem" }}>
-          {data.coins.map((coin, idx) => (
-            <div
-              key={idx}
-              style={{
-                padding: "1.5rem",
-                backgroundColor: "transparent",
-                backdropFilter: "blur(20px)",
-                borderRadius: "1rem",
-                border: "1px solid rgba(53, 193, 159, 0.2)",
-                fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
-                <h3 style={{ margin: 0, color: "#fff", fontSize: "1.5rem" }}>{coin.symbol}</h3>
-                {coin.isHot && <span style={{ fontSize: "1.25rem" }}>🔥</span>}
-              </div>
-              <div style={{ fontSize: "1.5rem", fontWeight: "bold", marginBottom: "0.5rem", color: "#fff" }}>
-                ${coin.price.toFixed(6)}
-              </div>
-              <div style={{ color: coin.priceChange24h >= 0 ? "#35c19f" : "#ff6b6b", fontSize: "1.1rem" }}>
-                {formatPercent(coin.priceChange24h)} (24h)
-              </div>
+            )}
+            <div style={{ marginTop: "1rem", color: "rgba(255, 255, 255, 0.7)", fontSize: "0.875rem" }}>
+              Score: {aiAnalysis.score}/100
             </div>
-          ))}
-        </div>
-      )}
-      {data.alerts && data.alerts.length > 0 && (
-        <div>
-          <h3 style={{ 
-            fontSize: "1.5rem", 
-            marginBottom: "1rem",
-            color: "#fff",
-            fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-          }}>
-            Alerts
-          </h3>
-          <div style={{ display: "grid", gap: "1rem" }}>
-            {data.alerts.map((alert, idx) => (
-              <div
-                key={idx}
-                style={{
-                  padding: "1.5rem",
-                  backgroundColor: alert.type === "pump" ? "rgba(53, 193, 159, 0.1)" : "rgba(255, 107, 107, 0.1)",
-                  borderRadius: "0.75rem",
-                  border: `2px solid ${alert.type === "pump" ? "rgba(53, 193, 159, 0.5)" : "rgba(255, 107, 107, 0.5)"}`,
-                  fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-                }}
-              >
-                <strong style={{ color: alert.type === "pump" ? "#35c19f" : "#ff6b6b" }}>
-                  {alert.type.toUpperCase()}:
-                </strong>{" "}
-                <span style={{ color: "rgba(255, 255, 255, 0.8)" }}>{alert.message}</span>
-              </div>
-            ))}
           </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const renderSingleCoin = (coin: MemecoinData) => (
-    <div style={{ 
-      padding: "2rem", 
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
-      backdropFilter: "blur(20px)",
-      borderRadius: "1rem",
-      border: "1px solid rgba(53, 193, 159, 0.2)",
-      boxShadow: "0 8px 32px rgba(0, 0, 0, 0.3)",
-      fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-    }}>
-      <h2 style={{ 
-        fontSize: "2rem", 
-        marginBottom: "1.5rem",
-        color: "#fff",
-      }}>
-        {coin.name} ({coin.symbol})
-      </h2>
-      <div style={{ 
-        display: "grid", 
-        gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
-        gap: "1.5rem",
-        color: "rgba(255, 255, 255, 0.8)",
-      }}>
-        <div>
-          <strong style={{ color: "#35c19f" }}>Price:</strong>{" "}
-          <span style={{ color: "#fff" }}>${coin.price.toFixed(6)}</span>
-        </div>
-        <div style={{ color: coin.priceChange24h >= 0 ? "#35c19f" : "#ff6b6b" }}>
-          <strong style={{ color: "#35c19f" }}>24h Change:</strong> {formatPercent(coin.priceChange24h)}
-        </div>
-        <div>
-          <strong style={{ color: "#35c19f" }}>Market Cap:</strong>{" "}
-          <span style={{ color: "#fff" }}>{formatUsd(coin.marketCap)}</span>
-        </div>
-        <div>
-          <strong style={{ color: "#35c19f" }}>Volume 24h:</strong>{" "}
-          <span style={{ color: "#fff" }}>{formatUsd(coin.volume24h)}</span>
-        </div>
-        <div>
-          <strong style={{ color: "#35c19f" }}>Network:</strong>{" "}
-          <span style={{ color: "#fff", textTransform: "capitalize" }}>{coin.network}</span>
-        </div>
-        <div>
-          <strong style={{ color: "#35c19f" }}>Risk Level:</strong>{" "}
-          <span style={{ color: getRiskColor(coin.riskLevel) }}>{coin.riskLevel.toUpperCase()}</span>
-        </div>
+        )}
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div style={{ position: "relative", minHeight: "100vh", backgroundColor: "rgba(0, 0, 0, 0.8)" }}>
@@ -370,9 +457,10 @@ export function MemecoinAlerts() {
       <div style={{ 
         position: "relative", 
         width: "100%", 
-        height: "60vh", 
+        height: isMobile ? "50vh" : "60vh", 
         overflow: "hidden",
         backgroundColor: "rgba(0, 0, 0, 0.8)",
+        paddingTop: isMobile ? "80px" : "0", // Add padding on mobile to account for header
       }}>
         <div style={{
           position: "absolute",
@@ -389,37 +477,38 @@ export function MemecoinAlerts() {
           top: "100px",
           left: 0,
           width: "100%",
-          height: "calc(100% - 100px)",
+          height: "100%",
           display: "flex",
           flexDirection: "column",
           justifyContent: "flex-end",
           alignItems: "center",
           zIndex: 10,
-          padding: "2rem",
-          paddingBottom: "15%",
+          padding: isMobile ? "1rem" : "2rem",
+          paddingBottom: isMobile ? "10%" : "15%",
         }}>
           <h1 style={{ 
-            fontSize: "4rem", 
-            marginBottom: "0.5rem",
+            fontSize: isMobile ? "2rem" : "4rem", 
+            marginBottom: "0.1rem",
             color: "#fff",
             textShadow: "0 0 20px rgba(53, 193, 159, 0.5)",
             fontWeight: "bold",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             textAlign: "center",
           }}>
-            Memecoin Alerts
+            Memecoins
           </h1>
           
           <p style={{ 
-            fontSize: "1.5rem", 
+            fontSize: isMobile ? "1rem" : "1.5rem", 
             color: "#35c19f",
             marginBottom: "2rem",
             textShadow: "0 0 10px rgba(53, 193, 159, 0.3)",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             textAlign: "center",
             maxWidth: "800px",
+            padding: isMobile ? "0 1rem" : "0",
           }}>
-            Get real-time memecoin alerts for Solana and Ethereum. Detects pumps, dumps, and volume spikes
+            Discover trending tokens worth buying and new listings with AI-powered analysis
           </p>
 
           {!isConnected ? (
@@ -547,7 +636,7 @@ export function MemecoinAlerts() {
                     }
                   }}
                 >
-                  {isLoading ? "Fetching..." : "Get Memecoin Alerts"}
+                  {isLoading ? "Fetching..." : "Get Memecoins"}
                 </button>
               </div>
             </div>
@@ -590,15 +679,15 @@ export function MemecoinAlerts() {
 
         {result && (
           <>
-            {("totalMarketCap" in result) && renderSummary(result as SummaryData)}
-            {("network" in result && "coins" in result) && renderNetworkData(result as NetworkData)}
-            {("symbol" in result && !("coins" in result)) && renderSingleCoin(result as MemecoinData)}
+            {("trendingTokens" in result || "newListings" in result) && renderMemecoinData(result as MemecoinResponse)}
+            {("symbol" in result && !("trendingTokens" in result)) && renderSingleCoin(result as MemecoinData)}
           </>
         )}
       </div>
     </div>
   );
 }
+
 
 
 

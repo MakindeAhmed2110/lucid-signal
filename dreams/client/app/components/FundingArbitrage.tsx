@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { invokeEntrypoint } from "../lib/api";
 import { useWallet } from "../lib/useWallet";
 
@@ -45,6 +45,16 @@ export function FundingArbitrage() {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<AssetAnalysis[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
 
   const handleFetch = async () => {
     if (!isConnected || !walletClient) {
@@ -109,9 +119,10 @@ export function FundingArbitrage() {
       <div style={{ 
         position: "relative", 
         width: "100%", 
-        height: "60vh", 
+        height: isMobile ? "50vh" : "60vh", 
         overflow: "hidden",
         backgroundColor: "rgba(0, 0, 0, 0.8)",
+        paddingTop: isMobile ? "80px" : "0", // Add padding on mobile to account for header
       }}>
         {/* Subtle animated background effect */}
         <div style={{
@@ -136,11 +147,11 @@ export function FundingArbitrage() {
           justifyContent: "flex-end",
           alignItems: "center",
           zIndex: 10,
-          padding: "2rem",
-          paddingBottom: "15%",
+          padding: isMobile ? "1rem" : "2rem",
+          paddingBottom: isMobile ? "10%" : "15%",
         }}>
           <h1 style={{ 
-            fontSize: "4rem", 
+            fontSize: isMobile ? "2rem" : "4rem", 
             marginBottom: "0.5rem",
             color: "#fff",
             textShadow: "0 0 20px rgba(53, 193, 159, 0.5)",
@@ -148,17 +159,18 @@ export function FundingArbitrage() {
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             textAlign: "center",
           }}>
-            Funding Rate Arbitrage Signals
+            {isMobile ? "Signals" : "Funding Rate Arbitrage Signals"}
           </h1>
           
           <p style={{ 
-            fontSize: "1.5rem", 
+            fontSize: isMobile ? "1rem" : "1.5rem", 
             color: "#35c19f",
             marginBottom: "2rem",
             textShadow: "0 0 10px rgba(53, 193, 159, 0.3)",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             textAlign: "center",
             maxWidth: "800px",
+            padding: isMobile ? "0 1rem" : "0",
           }}>
             Get real-time funding rates from Hyperliquid, Extended, Paradex, Binance Futures, Lighter, and EdgeX with AI-powered trading recommendations
           </p>
@@ -618,6 +630,7 @@ export function FundingArbitrage() {
     </div>
   );
 }
+
 
 
 

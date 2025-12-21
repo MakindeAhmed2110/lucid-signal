@@ -1,7 +1,25 @@
-﻿/**
+/**
  * Memecoins Alert Service - Production
  * Real-time data from DexScreener, Jupiter, and CoinGecko APIs
  */
+
+import OpenAI from "openai";
+
+// Initialize OpenRouter client for AI analysis
+const openai = process.env.OPENROUTER_API_KEY ? new OpenAI({
+  baseURL: "https://openrouter.ai/api/v1",
+  apiKey: process.env.OPENROUTER_API_KEY,
+  defaultHeaders: {
+    ...(process.env.YOUR_SITE_URL && {
+      "HTTP-Referer": process.env.YOUR_SITE_URL,
+    }),
+    ...(process.env.YOUR_SITE_NAME && {
+      "X-Title": process.env.YOUR_SITE_NAME,
+    }),
+  },
+}) : null;
+
+const defaultModel = process.env.OPENROUTER_MODEL ?? "openai/gpt-4o-mini";
 
 export interface MemecoinData {
   symbol: string;
@@ -30,25 +48,16 @@ export interface MemecoinAlert {
   timestamp: string;
 }
 
-const SOLANA_MEMECOINS = [
-  { symbol: 'BONK', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263' },
-  { symbol: 'WIF', address: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm' },
-  { symbol: 'POPCAT', address: '7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr' },
-  { symbol: 'MEW', address: 'MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5' },
-  { symbol: 'FARTCOIN', address: '9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump' },
-  { symbol: 'GOAT', address: 'CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump' },
-  { symbol: 'PNUT', address: '2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump' },
-  { symbol: 'AI16Z', address: 'HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC' },
-];
+export interface AIAnalysis {
+  sentiment: 'bullish' | 'bearish' | 'neutral';
+  score: number; // 0-100
+  summary: string; // Very short analysis (1-2 sentences)
+  keyFactors: string[];
+  buySignal: boolean;
+}
 
-const ETHEREUM_MEMECOINS = [
-  { symbol: 'PEPE', address: '0x6982508145454Ce325dDbE47a25d4ec3d2311933' },
-  { symbol: 'SHIB', address: '0x95aD61b0a150d79219dCF64E1E6Cc01f0B64C4cE' },
-  { symbol: 'FLOKI', address: '0xcf0C122c6b73ff809C693DB761e7BaeBe62b6a2E' },
-  { symbol: 'MOG', address: '0xaaeE1A9723aaDB7afA2810263653A34bA2C21C7a' },
-  { symbol: 'BRETT', address: '0x532f27101965dd16442E59d40670FaF5eBB142E4' },
-  { symbol: 'SPX', address: '0xE0f63A424a4439cBE457D80E4f4b51aD25b2c56C' },
-];
+// Store for tracking known tokens to detect new listings
+const knownTokens = new Set<string>();
 
 async function fetchDexScreenerData(addresses: string[], chain: 'solana' | 'ethereum'): Promise<MemecoinData[]> {
   try {
@@ -133,65 +142,140 @@ async function fetchDexScreenerData(addresses: string[], chain: 'solana' | 'ethe
 
 async function fetchTrendingTokens(chain: 'solana' | 'ethereum'): Promise<MemecoinData[]> {
   try {
-    const response = await fetch(
-      `https://api.dexscreener.com/latest/dex/search?q=trending`,
-      { headers: { 'Accept': 'application/json' } }
+    // Use multiple search queries to get more comprehensive data
+    const searchQueries = chain === 'solana' 
+      ? ['solana', 'sol', 'SOL', 'trending solana']
+      : ['ethereum', 'eth', 'ETH', 'trending ethereum'];
+    
+    const allPairs: any[] = [];
+
+    // Fetch from multiple search queries in parallel
+    const responses = await Promise.allSettled(
+      searchQueries.map(query => 
+        fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(query)}`, 
+          { headers: { 'Accept': 'application/json' } })
+          .then(res => {
+            if (!res.ok) return null;
+            return res.json();
+          })
+          .then(data => data?.pairs || [])
+          .catch(() => [])
+      )
     );
 
-    if (!response.ok) {
-      throw new Error(`DexScreener trending API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const coins: MemecoinData[] = [];
-    const chainId = chain === 'solana' ? 'solana' : 'ethereum';
-
-    if (data.pairs && Array.isArray(data.pairs)) {
-      for (const pair of data.pairs.slice(0, 20)) {
-        if (pair.chainId !== chainId) continue;
-
-        const priceChange5m = parseFloat(pair.priceChange?.m5 || '0');
-        const priceChange1h = parseFloat(pair.priceChange?.h1 || '0');
-        const priceChange24h = parseFloat(pair.priceChange?.h24 || '0');
-        const volume24h = pair.volume?.h24 || 0;
-        const liquidity = pair.liquidity?.usd || 0;
-
-        let riskLevel: 'low' | 'medium' | 'high' | 'extreme' = 'medium';
-        if (liquidity > 10000000) riskLevel = 'low';
-        else if (liquidity > 1000000) riskLevel = 'medium';
-        else if (liquidity > 100000) riskLevel = 'high';
-        else riskLevel = 'extreme';
-
-        coins.push({
-          symbol: pair.baseToken?.symbol || 'UNKNOWN',
-          name: pair.baseToken?.name || 'Unknown Token',
-          network: chain,
-          price: parseFloat(pair.priceUsd || '0'),
-          priceChange24h,
-          priceChange1h,
-          priceChange5m,
-          volume24h,
-          marketCap: pair.marketCap || pair.fdv || 0,
-          liquidity,
-          fdv: pair.fdv || 0,
-          contractAddress: pair.baseToken?.address || '',
-          pairAddress: pair.pairAddress,
-          dexId: pair.dexId,
-          isHot: true,
-          riskLevel,
-          txns24h: pair.txns?.h24 ? {
-            buys: pair.txns.h24.buys || 0,
-            sells: pair.txns.h24.sells || 0,
-          } : undefined,
-        });
+    // Combine all pairs from different queries
+    for (const response of responses) {
+      if (response.status === 'fulfilled' && Array.isArray(response.value)) {
+        allPairs.push(...response.value);
       }
     }
 
-    return coins;
+    // Remove duplicates by contract address, keeping the pair with highest liquidity
+    const uniquePairs = new Map<string, any>();
+    for (const pair of allPairs) {
+      const address = pair.baseToken?.address;
+      if (address) {
+        const existing = uniquePairs.get(address);
+        const currentLiquidity = pair.liquidity?.usd || 0;
+        const existingLiquidity = existing?.liquidity?.usd || 0;
+        if (!existing || currentLiquidity > existingLiquidity) {
+          uniquePairs.set(address, pair);
+        }
+      }
+    }
+
+    return processTrendingPairs(Array.from(uniquePairs.values()), chain);
   } catch (error) {
     console.error(`DexScreener trending fetch error:`, error);
     return [];
   }
+}
+
+function processTrendingPairs(pairs: any[], chain: 'solana' | 'ethereum'): MemecoinData[] {
+  const coins: MemecoinData[] = [];
+  const chainId = chain === 'solana' ? 'solana' : 'ethereum';
+
+  // Filter and sort pairs by quality metrics - more lenient for trending
+  const filteredPairs = pairs
+    .filter(pair => {
+      if (pair.chainId !== chainId) return false;
+      const liquidity = pair.liquidity?.usd || 0;
+      const volume24h = pair.volume?.h24 || 0;
+      const priceChange24h = parseFloat(pair.priceChange?.h24 || '0');
+      const priceChange1h = parseFloat(pair.priceChange?.h1 || '0');
+      const marketCap = pair.marketCap || pair.fdv || 0;
+      
+      // Filter for tokens worth buying with better criteria:
+      // - Minimum liquidity of $25k (lowered to get more results)
+      // - Minimum volume of $5k
+      // - Positive momentum (24h or 1h positive) OR high volume relative to liquidity
+      // - Exclude extreme risk tokens (liquidity < $50k) unless they have strong momentum
+      const hasMomentum = priceChange24h > 0 || priceChange1h > 5;
+      const hasActivity = volume24h > liquidity * 0.3 || volume24h > 50000;
+      const isQuality = liquidity > 50000 || (liquidity > 25000 && hasMomentum && hasActivity);
+      
+      return liquidity > 25000 && 
+             volume24h > 5000 &&
+             (hasMomentum || hasActivity) &&
+             isQuality &&
+             marketCap > 0;
+    })
+    .sort((a, b) => {
+      // Enhanced scoring: prioritize volume, momentum, and liquidity
+      const scoreA = (a.volume?.h24 || 0) * 0.35 + 
+                     Math.max(parseFloat(a.priceChange?.h24 || '0'), parseFloat(a.priceChange?.h1 || '0') * 2) * 1000 * 0.35 +
+                     (a.liquidity?.usd || 0) * 0.0001 * 0.2 +
+                     ((a.txns?.h24?.buys || 0) / Math.max((a.txns?.h24?.sells || 0), 1)) * 1000 * 0.1;
+      const scoreB = (b.volume?.h24 || 0) * 0.35 + 
+                     Math.max(parseFloat(b.priceChange?.h24 || '0'), parseFloat(b.priceChange?.h1 || '0') * 2) * 1000 * 0.35 +
+                     (b.liquidity?.usd || 0) * 0.0001 * 0.2 +
+                     ((b.txns?.h24?.buys || 0) / Math.max((b.txns?.h24?.sells || 0), 1)) * 1000 * 0.1;
+      return scoreB - scoreA;
+    })
+    .slice(0, 50); // Get top 50 trending tokens
+
+  for (const pair of filteredPairs) {
+    const priceChange5m = parseFloat(pair.priceChange?.m5 || '0');
+    const priceChange1h = parseFloat(pair.priceChange?.h1 || '0');
+    const priceChange24h = parseFloat(pair.priceChange?.h24 || '0');
+    const volume24h = pair.volume?.h24 || 0;
+    const liquidity = pair.liquidity?.usd || 0;
+
+    let riskLevel: 'low' | 'medium' | 'high' | 'extreme' = 'medium';
+    if (liquidity > 10000000) riskLevel = 'low';
+    else if (liquidity > 1000000) riskLevel = 'medium';
+    else if (liquidity > 100000) riskLevel = 'high';
+    else riskLevel = 'extreme';
+
+    const isHot = Math.abs(priceChange1h) > 10 || 
+                  Math.abs(priceChange5m) > 5 ||
+                  volume24h > liquidity * 2;
+
+    coins.push({
+      symbol: pair.baseToken?.symbol || 'UNKNOWN',
+      name: pair.baseToken?.name || 'Unknown Token',
+      network: chain,
+      price: parseFloat(pair.priceUsd || '0'),
+      priceChange24h,
+      priceChange1h,
+      priceChange5m,
+      volume24h,
+      marketCap: pair.marketCap || pair.fdv || 0,
+      liquidity,
+      fdv: pair.fdv || 0,
+      contractAddress: pair.baseToken?.address || '',
+      pairAddress: pair.pairAddress,
+      dexId: pair.dexId,
+      isHot,
+      riskLevel,
+      txns24h: pair.txns?.h24 ? {
+        buys: pair.txns.h24.buys || 0,
+        sells: pair.txns.h24.sells || 0,
+      } : undefined,
+    });
+  }
+
+  return coins;
 }
 
 async function fetchJupiterPrices(addresses: string[]): Promise<Map<string, number>> {
@@ -203,7 +287,14 @@ async function fetchJupiterPrices(addresses: string[]): Promise<Map<string, numb
     );
 
     if (!response.ok) {
-      throw new Error(`Jupiter API error: ${response.status}`);
+      // Jupiter API may require authentication or have rate limits
+      // Return empty map instead of throwing - we'll use DexScreener data as fallback
+      if (response.status === 401 || response.status === 403) {
+        console.warn(`Jupiter API authentication required (${response.status}). Using DexScreener data only.`);
+      } else {
+        console.warn(`Jupiter API error: ${response.status}. Using DexScreener data only.`);
+      }
+      return new Map();
     }
 
     const data = await response.json();
@@ -219,53 +310,140 @@ async function fetchJupiterPrices(addresses: string[]): Promise<Map<string, numb
 
     return prices;
   } catch (error) {
-    console.error('Jupiter price fetch error:', error);
+    // Silently fail - we'll use DexScreener data as fallback
+    console.warn('Jupiter price fetch error (using fallback):', error instanceof Error ? error.message : String(error));
     return new Map();
   }
 }
 
 async function fetchSolanaMemecoins(): Promise<MemecoinData[]> {
-  const addresses = SOLANA_MEMECOINS.map(m => m.address);
-  const dexScreenerData = await fetchDexScreenerData(addresses, 'solana');
-  const jupiterPrices = await fetchJupiterPrices(addresses);
-  
-  for (const coin of dexScreenerData) {
-    const jupPrice = jupiterPrices.get(coin.contractAddress);
-    if (jupPrice && coin.price === 0) {
-      coin.price = jupPrice;
-    }
-  }
-
-  for (const memecoin of SOLANA_MEMECOINS) {
-    if (!dexScreenerData.find(c => c.contractAddress === memecoin.address)) {
-      const jupPrice = jupiterPrices.get(memecoin.address);
-      if (jupPrice) {
-        dexScreenerData.push({
-          symbol: memecoin.symbol,
-          name: memecoin.symbol,
-          network: 'solana',
-          price: jupPrice,
-          priceChange24h: 0,
-          priceChange1h: 0,
-          priceChange5m: 0,
-          volume24h: 0,
-          marketCap: 0,
-          liquidity: 0,
-          fdv: 0,
-          contractAddress: memecoin.address,
-          isHot: false,
-          riskLevel: 'medium',
-        });
-      }
-    }
-  }
-
-  return dexScreenerData;
+  // Use trending tokens instead of hardcoded list
+  return fetchTrendingTokens('solana');
 }
 
 async function fetchEthereumMemecoins(): Promise<MemecoinData[]> {
-  const addresses = ETHEREUM_MEMECOINS.map(m => m.address);
-  return fetchDexScreenerData(addresses, 'ethereum');
+  // Use trending tokens instead of hardcoded list
+  return fetchTrendingTokens('ethereum');
+}
+
+async function detectNewListings(chain: 'solana' | 'ethereum'): Promise<MemecoinData[]> {
+  try {
+    // Use multiple search queries to get more new listings
+    const searchQueries = chain === 'solana' 
+      ? ['solana', 'sol', 'new solana']
+      : ['ethereum', 'eth', 'new ethereum'];
+    
+    const allPairs: any[] = [];
+
+    // Fetch from multiple search queries in parallel
+    const responses = await Promise.allSettled(
+      searchQueries.map(query => 
+        fetch(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(query)}`, 
+          { headers: { 'Accept': 'application/json' } })
+          .then(res => {
+            if (!res.ok) return null;
+            return res.json();
+          })
+          .then(data => data?.pairs || [])
+          .catch(() => [])
+      )
+    );
+
+    // Combine all pairs
+    for (const response of responses) {
+      if (response.status === 'fulfilled' && Array.isArray(response.value)) {
+        allPairs.push(...response.value);
+      }
+    }
+
+    const newListings: MemecoinData[] = [];
+    const chainId = chain === 'solana' ? 'solana' : 'ethereum';
+    const now = Date.now();
+    const threeDaysAgo = now - 3 * 24 * 60 * 60 * 1000; // 3 days ago (more lenient)
+
+    // Remove duplicates and process
+    const uniquePairs = new Map<string, any>();
+    for (const pair of allPairs) {
+      if (pair.chainId !== chainId) continue;
+      
+      const pairCreatedAt = pair.pairCreatedAt ? parseInt(pair.pairCreatedAt) * 1000 : 0;
+      const tokenAddress = pair.baseToken?.address;
+      
+      if (!tokenAddress) continue;
+
+      // Check if this is a new listing (created in last 3 days)
+      if (pairCreatedAt > threeDaysAgo) {
+        const existing = uniquePairs.get(tokenAddress);
+        if (!existing || pairCreatedAt > (existing.pairCreatedAt ? parseInt(existing.pairCreatedAt) * 1000 : 0)) {
+          uniquePairs.set(tokenAddress, pair);
+        }
+      }
+    }
+
+    // Process unique new listings
+    for (const pair of uniquePairs.values()) {
+      const priceChange5m = parseFloat(pair.priceChange?.m5 || '0');
+      const priceChange1h = parseFloat(pair.priceChange?.h1 || '0');
+      const priceChange24h = parseFloat(pair.priceChange?.h24 || '0');
+      const volume24h = pair.volume?.h24 || 0;
+      const liquidity = pair.liquidity?.usd || 0;
+      const marketCap = pair.marketCap || pair.fdv || 0;
+
+      // Filter for quality new listings worth showing:
+      // - Minimum liquidity of $25k
+      // - Some volume activity
+      // - Not already in known tokens (or add it)
+      if (liquidity > 25000 && volume24h > 1000 && marketCap > 0) {
+        let riskLevel: 'low' | 'medium' | 'high' | 'extreme' = 'medium';
+        if (liquidity > 10000000) riskLevel = 'low';
+        else if (liquidity > 1000000) riskLevel = 'medium';
+        else if (liquidity > 100000) riskLevel = 'high';
+        else riskLevel = 'extreme';
+
+        newListings.push({
+          symbol: pair.baseToken?.symbol || 'UNKNOWN',
+          name: pair.baseToken?.name || 'Unknown Token',
+          network: chain,
+          price: parseFloat(pair.priceUsd || '0'),
+          priceChange24h,
+          priceChange1h,
+          priceChange5m,
+          volume24h,
+          marketCap,
+          liquidity,
+          fdv: pair.fdv || 0,
+          contractAddress: pair.baseToken?.address || '',
+          pairAddress: pair.pairAddress,
+          dexId: pair.dexId,
+          isHot: true,
+          riskLevel,
+          txns24h: pair.txns?.h24 ? {
+            buys: pair.txns.h24.buys || 0,
+            sells: pair.txns.h24.sells || 0,
+          } : undefined,
+        });
+
+        knownTokens.add(pair.baseToken?.address);
+      }
+    }
+
+    // Sort by creation time (newest first) and liquidity
+    return newListings
+      .sort((a, b) => {
+        const aPair = uniquePairs.get(a.contractAddress);
+        const bPair = uniquePairs.get(b.contractAddress);
+        const aTime = aPair?.pairCreatedAt ? parseInt(aPair.pairCreatedAt) : 0;
+        const bTime = bPair?.pairCreatedAt ? parseInt(bPair.pairCreatedAt) : 0;
+        if (Math.abs(aTime - bTime) < 3600) { // Within 1 hour, sort by liquidity
+          return b.liquidity - a.liquidity;
+        }
+        return bTime - aTime;
+      })
+      .slice(0, 20); // Return top 20 new listings
+  } catch (error) {
+    console.error(`New listings detection error for ${chain}:`, error);
+    return [];
+  }
 }
 
 function detectAlerts(coins: MemecoinData[]): MemecoinAlert[] {
@@ -363,6 +541,154 @@ export async function getMemecoinSummary(): Promise<{
     hotCoins: allCoins.filter(c => c.isHot),
     activeAlerts: allAlerts,
   };
+}
+
+export async function getTrendingTokensWorthBuying(network: 'solana' | 'ethereum' | 'all'): Promise<{
+  network: string;
+  coins: MemecoinData[];
+}[]> {
+  const results: { network: string; coins: MemecoinData[] }[] = [];
+
+  if (network === 'solana' || network === 'all') {
+    const solanaCoins = await fetchTrendingTokens('solana');
+    results.push({
+      network: 'solana',
+      coins: solanaCoins,
+    });
+  }
+
+  if (network === 'ethereum' || network === 'all') {
+    const ethCoins = await fetchTrendingTokens('ethereum');
+    results.push({
+      network: 'ethereum',
+      coins: ethCoins,
+    });
+  }
+
+  return results;
+}
+
+export async function getNewListings(network: 'solana' | 'ethereum' | 'all'): Promise<{
+  network: string;
+  coins: MemecoinData[];
+}[]> {
+  const results: { network: string; coins: MemecoinData[] }[] = [];
+
+  if (network === 'solana' || network === 'all') {
+    const solanaListings = await detectNewListings('solana');
+    results.push({
+      network: 'solana',
+      coins: solanaListings,
+    });
+  }
+
+  if (network === 'ethereum' || network === 'all') {
+    const ethListings = await detectNewListings('ethereum');
+    results.push({
+      network: 'ethereum',
+      coins: ethListings,
+    });
+  }
+
+  return results;
+}
+
+export async function generateAIAnalysis(coin: MemecoinData): Promise<AIAnalysis> {
+  // If no OpenAI key, return basic analysis
+  if (!openai) {
+    const buyScore = (coin.priceChange24h > 0 ? 30 : 0) +
+                     (coin.priceChange1h > 5 ? 20 : 0) +
+                     (coin.liquidity > 1000000 ? 20 : 0) +
+                     (coin.volume24h > coin.liquidity ? 20 : 0) +
+                     (coin.txns24h && coin.txns24h.buys > coin.txns24h.sells ? 10 : 0);
+    
+    return {
+      sentiment: buyScore > 50 ? 'bullish' : buyScore > 30 ? 'neutral' : 'bearish',
+      score: buyScore,
+      summary: `${coin.symbol} shows ${coin.priceChange24h > 0 ? 'positive' : 'negative'} momentum with ${coin.liquidity > 1000000 ? 'strong' : 'moderate'} liquidity.`,
+      keyFactors: [
+        coin.priceChange24h > 0 ? 'Positive 24h trend' : 'Negative 24h trend',
+        coin.liquidity > 1000000 ? 'High liquidity' : 'Moderate liquidity',
+        coin.volume24h > coin.liquidity ? 'High volume activity' : 'Normal volume',
+      ],
+      buySignal: buyScore > 50,
+    };
+  }
+
+  try {
+    const prompt = `Analyze this memecoin token and provide a VERY SHORT analysis (1-2 sentences max):
+
+Token: ${coin.symbol} (${coin.name})
+Network: ${coin.network}
+Price: $${coin.price.toFixed(8)}
+24h Change: ${coin.priceChange24h > 0 ? '+' : ''}${coin.priceChange24h.toFixed(2)}%
+1h Change: ${coin.priceChange1h > 0 ? '+' : ''}${coin.priceChange1h.toFixed(2)}%
+5m Change: ${coin.priceChange5m > 0 ? '+' : ''}${coin.priceChange5m.toFixed(2)}%
+Volume 24h: $${(coin.volume24h / 1000000).toFixed(2)}M
+Liquidity: $${(coin.liquidity / 1000000).toFixed(2)}M
+Market Cap: $${(coin.marketCap / 1000000).toFixed(2)}M
+Risk Level: ${coin.riskLevel}
+${coin.txns24h ? `Buy/Sell Ratio: ${(coin.txns24h.buys / (coin.txns24h.sells || 1)).toFixed(2)}` : ''}
+
+Provide a JSON response with:
+{
+  "sentiment": "bullish" | "bearish" | "neutral",
+  "score": 0-100,
+  "summary": "Very short 1-2 sentence analysis",
+  "keyFactors": ["factor1", "factor2", "factor3"],
+  "buySignal": true/false
+}`;
+
+    const response = await openai.chat.completions.create({
+      model: defaultModel,
+      messages: [
+        {
+          role: "system",
+          content: "You are a crypto trading analyst. Provide concise, actionable memecoin analysis. Always respond with valid JSON.",
+        },
+        {
+          role: "user",
+          content: prompt,
+        },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0.3,
+    });
+
+    const content = response.choices[0]?.message?.content?.trim();
+    if (!content) {
+      throw new Error("Empty response from AI");
+    }
+
+    const parsed = JSON.parse(content);
+    return {
+      sentiment: parsed.sentiment || 'neutral',
+      score: Math.max(0, Math.min(100, parsed.score || 50)),
+      summary: parsed.summary || 'Analysis unavailable',
+      keyFactors: Array.isArray(parsed.keyFactors) ? parsed.keyFactors.slice(0, 3) : [],
+      buySignal: parsed.buySignal === true,
+    };
+  } catch (error) {
+    console.error('AI analysis error:', error);
+    // Return fallback analysis
+    const buyScore = (coin.priceChange24h > 0 ? 30 : 0) +
+                     (coin.priceChange1h > 5 ? 20 : 0) +
+                     (coin.liquidity > 1000000 ? 20 : 0) +
+                     (coin.volume24h > coin.liquidity ? 20 : 0) +
+                     (coin.txns24h && coin.txns24h.buys > coin.txns24h.sells ? 10 : 0);
+    
+    return {
+      sentiment: buyScore > 50 ? 'bullish' : buyScore > 30 ? 'neutral' : 'bearish',
+      score: buyScore,
+      summary: `${coin.symbol} shows ${coin.priceChange24h > 0 ? 'positive' : 'negative'} momentum with ${coin.liquidity > 1000000 ? 'strong' : 'moderate'} liquidity.`,
+      keyFactors: [
+        coin.priceChange24h > 0 ? 'Positive 24h trend' : 'Negative 24h trend',
+        coin.liquidity > 1000000 ? 'High liquidity' : 'Moderate liquidity',
+        coin.volume24h > coin.liquidity ? 'High volume activity' : 'Normal volume',
+      ],
+      buySignal: buyScore > 50,
+    };
+  }
 }
 
 export async function searchToken(query: string): Promise<MemecoinData | null> {

@@ -5,13 +5,12 @@ import {
 } from "@lucid-dreams/agent-kit";
 import OpenAI from "openai";
 import { getAllFundingRates, getFundingRatesForAsset, SUPPORTED_ASSETS } from "./services/fundingRates";
-import { getTopMemecoins, getMemecoinSummary, searchToken } from "./services/memecoins";
-import { getWhaleAlerts, getWhaleActivitySummary } from "./services/whaleAlerts";
+import { getTopMemecoins, getMemecoinSummary, searchToken, getTrendingTokensWorthBuying, getNewListings, generateAIAnalysis, type AIAnalysis } from "./services/memecoins";
 import { getYieldsByAsset, getAvailableAssets, getTopYieldOpportunities, getBestYieldForAsset } from "./services/yieldCurves";
 
 /**
  * Lucid-Signal: Alpha Trading Signal Agent
- * Provides trading signals for funding rate arbitrage, whale alerts, memecoin alerts, and yield opportunities
+ * Provides trading signals for funding rate arbitrage, memecoin alerts, and yield opportunities
  *
  * Required environment variables:
  *   - PAY_TO              (Ethereum address to receive payments)
@@ -379,7 +378,7 @@ const { app, addEntrypoint } = createAgentApp(
     name: "lucid-signal",
     version: "0.0.1",
     description:
-      "Alpha Trading Signal Agent on Lucid - Funding rate arbitrage, whale alerts, memecoin alerts, and yield opportunities.",
+      "Alpha Trading Signal Agent on Lucid - Funding rate arbitrage, memecoin alerts, and yield opportunities.",
   },
   {
     config: configOverrides,
@@ -488,54 +487,11 @@ addEntrypoint({
   },
 });
 
-// Entrypoint 2: Whale Alerts
-addEntrypoint({
-  key: "whale-alerts",
-  description:
-    "Get on-chain whale alerts for Solana and Starknet networks. Monitors large transactions ($100k+ USD).",
-  input: z.object({
-    network: z
-      .enum(["solana", "starknet", "all"])
-      .optional()
-      .default("all")
-      .describe("Network to monitor: 'solana', 'starknet', or 'all' (default)."),
-  }),
-  output: z.object({
-    timestamp: z.string(),
-    totalVolumeUsd: z.number(),
-    networks: z.array(z.any()),
-    topTransactions: z.array(z.any()),
-  }),
-  async handler(ctx) {
-    const network = (ctx.input.network as "solana" | "starknet" | "all") ?? "all";
-    const data = await getWhaleActivitySummary();
-    
-    // Filter by network if specified
-    if (network !== "all") {
-      const filteredNetworks = data.networks.filter(n => n.network === network);
-      const filteredTransactions = data.topTransactions.filter(tx => tx.network === network);
-      
-      return {
-        output: {
-          timestamp: data.timestamp,
-          totalVolumeUsd: filteredNetworks.reduce((sum, n) => sum + n.totalVolume, 0),
-          networks: filteredNetworks,
-          topTransactions: filteredTransactions,
-        },
-      };
-    }
-    
-    return {
-      output: data,
-    };
-  },
-});
-
-// Entrypoint 3: Memecoin Alerts
+// Entrypoint 2: Memecoins
 addEntrypoint({
   key: "memecoin-alerts",
   description:
-    "Get real-time memecoin alerts for Solana and Ethereum networks. Detects pumps, dumps, and volume spikes.",
+    "Get trending memecoins worth buying, new listings, and AI analysis for Solana and Ethereum networks.",
   input: z.object({
     network: z
       .enum(["solana", "ethereum", "all"])
@@ -551,17 +507,9 @@ addEntrypoint({
     timestamp: z.string(),
     data: z.union([
       z.object({
-        network: z.string(),
-        coins: z.array(z.any()),
-        alerts: z.array(z.any()),
-      }),
-      z.object({
-        totalMarketCap: z.number(),
-        total24hVolume: z.number(),
-        topGainers: z.array(z.any()),
-        topLosers: z.array(z.any()),
-        hotCoins: z.array(z.any()),
-        activeAlerts: z.array(z.any()),
+        trendingTokens: z.array(z.any()),
+        newListings: z.array(z.any()),
+        network: z.string().optional(),
       }),
       z.object({
         symbol: z.string(),
@@ -571,6 +519,7 @@ addEntrypoint({
         priceChange24h: z.number(),
         isHot: z.boolean(),
         riskLevel: z.string(),
+        aiAnalysis: z.any().optional(),
       }),
     ]),
   }),
@@ -578,52 +527,84 @@ addEntrypoint({
     const network = (ctx.input.network as "solana" | "ethereum" | "all") ?? "all";
     const query = ctx.input.query?.trim();
     
-    // If query provided, search for specific token
+    // If query provided, search for specific token with AI analysis
     if (query) {
       const token = await searchToken(query);
       if (!token) {
         throw new Error(`Token not found: ${query}`);
       }
+      const aiAnalysis = await generateAIAnalysis(token);
       return {
         output: {
           timestamp: new Date().toISOString(),
-          data: token,
-        },
-      };
-    }
-    
-    // Get top memecoins for network
-    const results = await getTopMemecoins(network);
-    
-    if (network === "all") {
-      // Return summary for all networks
-      const summary = await getMemecoinSummary();
-      return {
-        output: {
-          timestamp: summary.timestamp,
           data: {
-            totalMarketCap: summary.totalMarketCap,
-            total24hVolume: summary.total24hVolume,
-            topGainers: summary.topGainers,
-            topLosers: summary.topLosers,
-            hotCoins: summary.hotCoins,
-            activeAlerts: summary.activeAlerts,
+            ...token,
+            aiAnalysis,
           },
         },
       };
-    } else {
-      // Return data for specific network
-      const networkData = results.find(r => r.network === network);
-      if (!networkData) {
-        throw new Error(`No data found for network: ${network}`);
-      }
-      return {
-        output: {
-          timestamp: new Date().toISOString(),
-          data: networkData,
-        },
-      };
     }
+    
+    // Get trending tokens and new listings
+    const [trendingData, newListingsData] = await Promise.all([
+      getTrendingTokensWorthBuying(network),
+      getNewListings(network),
+    ]);
+
+    // Combine all coins - get more results
+    const allTrendingCoins = trendingData.flatMap(d => d.coins);
+    const allNewListings = newListingsData.flatMap(d => d.coins);
+
+    // Filter out extreme risk tokens with no volume from trending (keep quality tokens)
+    const qualityTrending = allTrendingCoins.filter(coin => 
+      !(coin.riskLevel === 'extreme' && coin.volume24h < 10000)
+    ).slice(0, 30); // Top 30 quality trending tokens
+
+    // Filter new listings to show quality ones
+    const qualityNewListings = allNewListings.filter(coin =>
+      coin.liquidity > 25000 && coin.volume24h > 1000
+    ).slice(0, 15); // Top 15 quality new listings
+
+    // Generate AI analysis for trending tokens (batch process to avoid rate limits)
+    const trendingWithAI = await Promise.all(
+      qualityTrending.slice(0, 20).map(async (coin) => {
+        try {
+          const analysis = await generateAIAnalysis(coin);
+          return { ...coin, aiAnalysis: analysis };
+        } catch (error) {
+          console.error(`AI analysis error for ${coin.symbol}:`, error);
+          return { ...coin, aiAnalysis: null };
+        }
+      })
+    );
+
+    // Generate AI analysis for new listings
+    const newListingsWithAI = await Promise.all(
+      qualityNewListings.slice(0, 12).map(async (coin) => {
+        try {
+          const analysis = await generateAIAnalysis(coin);
+          return { ...coin, aiAnalysis: analysis };
+        } catch (error) {
+          console.error(`AI analysis error for ${coin.symbol}:`, error);
+          return { ...coin, aiAnalysis: null };
+        }
+      })
+    );
+
+    // Add remaining coins without AI analysis
+    const remainingTrending = qualityTrending.slice(20).map(coin => ({ ...coin, aiAnalysis: null }));
+    const remainingNewListings = qualityNewListings.slice(12).map(coin => ({ ...coin, aiAnalysis: null }));
+
+    return {
+      output: {
+        timestamp: new Date().toISOString(),
+        data: {
+          trendingTokens: [...trendingWithAI, ...remainingTrending],
+          newListings: [...newListingsWithAI, ...remainingNewListings],
+          network: network === "all" ? undefined : network,
+        },
+      },
+    };
   },
 });
 

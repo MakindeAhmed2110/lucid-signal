@@ -105,6 +105,7 @@ const wrappedFetch = async (request: Request): Promise<Response> => {
 
 const server = Bun.serve({
   port,
+  hostname: "0.0.0.0", // Listen on all interfaces for Railway deployment
   fetch: wrappedFetch,
 });
 

@@ -6,7 +6,7 @@
 import { wrapFetchWithPayment } from "x402-fetch";
 import type { WalletClient } from "viem";
 
-const API_BASE_URL = "https://lucid-signal-production.up.railway.app";
+const API_BASE_URL = "http://localhost:8787";
 
 export interface InvokeRequest {
   entrypoint: string;

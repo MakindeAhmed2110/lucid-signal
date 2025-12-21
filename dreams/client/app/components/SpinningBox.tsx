@@ -29,3 +29,4 @@ export function SpinningBox({ scale, ...props }: { scale?: number; [key: string]
     </mesh>
   )
 }
+

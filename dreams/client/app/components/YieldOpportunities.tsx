@@ -20,9 +20,15 @@ interface YieldOpportunity {
 
 interface AssetYieldData {
   asset: string;
-  bestOpportunity: YieldOpportunity | null;
-  alternatives: YieldOpportunity[];
-  summary: {
+  opportunities: YieldOpportunity[];
+  bestApy: number;
+  bestPlatform: string;
+  totalTvl: number;
+  avgApy: number;
+  poolCount: number;
+  bestOpportunity?: YieldOpportunity | null;
+  alternatives?: YieldOpportunity[];
+  summary?: {
     bestApy: number;
     bestPlatform: string;
     avgApy: number;
@@ -82,23 +88,74 @@ export function YieldOpportunities() {
         walletClient
       );
 
+      console.log("Full response:", response);
+
       if (response.error) {
-        throw new Error(response.error);
+        let errorMsg: string;
+        if (typeof response.error === "string") {
+          errorMsg = response.error;
+        } else if (typeof response.error === "object" && response.error !== null) {
+          const errObj = response.error as Record<string, unknown>;
+          errorMsg = (typeof errObj.message === "string" ? errObj.message : JSON.stringify(response.error));
+        } else {
+          errorMsg = String(response.error);
+        }
+        throw new Error(errorMsg);
       }
 
       if (response.output?.data) {
-        setResult(response.output.data);
+        console.log("Yield opportunities response:", response.output.data);
+        const data = response.output.data;
+        
+        // More lenient check - accept data if it has any of the expected structures
+        const hasOpportunities = "opportunities" in data && Array.isArray(data.opportunities) && data.opportunities.length > 0;
+        const hasBestOpportunity = "bestOpportunity" in data && data.bestOpportunity !== null;
+        const hasByAsset = "byAsset" in data && Array.isArray(data.byAsset) && data.byAsset.length > 0;
+        const hasSummary = "summary" in data;
+        const hasAssets = "assets" in data && Array.isArray(data.assets) && data.assets.length > 0;
+        
+        // Accept data if it has any recognizable structure
+        if (hasOpportunities || hasBestOpportunity || hasByAsset || hasSummary || hasAssets || (typeof data === "object" && data !== null && Object.keys(data).length > 0)) {
+          console.log("Setting result with data structure:", {
+            hasOpportunities,
+            hasBestOpportunity,
+            hasByAsset,
+            hasSummary,
+            hasAssets,
+            dataKeys: Object.keys(data),
+            dataType: typeof data
+          });
+          setResult(data as AssetYieldData | TopOpportunitiesData);
+          setError(null); // Clear any previous errors
+        } else {
+          console.warn("No yield opportunities found in response. Data structure:", {
+            dataKeys: Object.keys(data),
+            dataType: typeof data,
+            isArray: Array.isArray(data),
+            dataValue: data
+          });
+          setError("No yield opportunities found. The DeFi Llama API may be temporarily unavailable or no pools match your criteria.");
+        }
       } else {
-        throw new Error("Unexpected response format");
+        console.error("Unexpected response format:", response);
+        throw new Error("Unexpected response format: missing output.data");
       }
     } catch (err: any) {
+      console.error("Error in handleFetch:", err);
       let errorMessage = "Failed to fetch yield opportunities. Please try again.";
       if (err instanceof Error) {
         errorMessage = err.message;
       } else if (typeof err === "string") {
         errorMessage = err;
-      } else if (err && typeof err === "object" && "message" in err) {
-        errorMessage = String(err.message);
+      } else if (err && typeof err === "object") {
+        // Handle various error object formats
+        if ("message" in err) {
+          errorMessage = String(err.message);
+        } else if ("error" in err) {
+          errorMessage = typeof err.error === "string" ? err.error : String(err.error);
+        } else {
+          errorMessage = JSON.stringify(err);
+        }
       }
       setError(errorMessage);
     } finally {
@@ -123,49 +180,147 @@ export function YieldOpportunities() {
     return "#ff6b6b";
   };
 
-  const renderAssetData = (data: AssetYieldData) => (
-    <div>
-      <div style={{ 
-        marginBottom: "2rem", 
-        padding: "2rem", 
-        backgroundColor: "transparent",
-        borderRadius: "1rem",
-        border: "1px solid rgba(53, 193, 159, 0.2)",
-      }}>
-        <h2 style={{ 
-          fontSize: "2rem", 
-          marginBottom: "1.5rem",
-          color: "#fff",
-          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-        }}>
-          {data.asset} Yield Opportunities
-        </h2>
+  const availableAssets = {
+    stablecoins: ["USDC", "USDT", "DAI", "FRAX", "crvUSD", "GHO", "LUSD", "USDe", "sUSDe"],
+    eth: ["ETH", "WETH", "stETH", "wstETH", "rETH", "cbETH", "frxETH", "eETH", "weETH"],
+    btc: ["WBTC", "BTC", "tBTC", "sBTC"],
+    other: ["AAVE", "CRV", "CVX", "PENDLE"],
+  };
+
+  const handleAssetClick = (assetName: string) => {
+    setAsset(assetName);
+    // Scroll to the input field
+    const inputElement = document.querySelector('input[type="text"][placeholder*="USDC"]') as HTMLInputElement;
+    if (inputElement) {
+      inputElement.focus();
+      inputElement.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
+  const renderAvailableAssets = () => {
+    const categories = [
+      { name: "Stablecoins", assets: availableAssets.stablecoins, icon: "💵" },
+      { name: "Ethereum Variants", assets: availableAssets.eth, icon: "🔷" },
+      { name: "Bitcoin Variants", assets: availableAssets.btc, icon: "₿" },
+      { name: "Other Tokens", assets: availableAssets.other, icon: "🪙" },
+    ];
+
+    return (
+      <div style={{ display: "grid", gap: "2rem" }}>
+        {categories.map((category) => (
+          <div key={category.name}>
+            <h3 style={{
+              fontSize: "1.25rem",
+              marginBottom: "1rem",
+              color: "#35c19f",
+              fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+            }}>
+              <span>{category.icon}</span>
+              {category.name}
+            </h3>
+            <div style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "0.75rem",
+            }}>
+              {category.assets.map((assetName) => {
+                const isSelected = asset.toUpperCase() === assetName.toUpperCase();
+                return (
+                  <button
+                    key={assetName}
+                    onClick={() => handleAssetClick(assetName)}
+                    style={{
+                      padding: "0.75rem 1.5rem",
+                      fontSize: "0.95rem",
+                      fontWeight: "500",
+                      color: isSelected ? "#35c19f" : "rgba(255, 255, 255, 0.8)",
+                      backgroundColor: isSelected ? "rgba(53, 193, 159, 0.1)" : "transparent",
+                      border: `1px solid ${isSelected ? "#35c19f" : "rgba(53, 193, 159, 0.3)"}`,
+                      borderRadius: "0.5rem",
+                      cursor: "pointer",
+                      transition: "all 0.3s ease",
+                      fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!isSelected) {
+                        e.currentTarget.style.borderColor = "#35c19f";
+                        e.currentTarget.style.color = "#35c19f";
+                        e.currentTarget.style.backgroundColor = "rgba(53, 193, 159, 0.1)";
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isSelected) {
+                        e.currentTarget.style.borderColor = "rgba(53, 193, 159, 0.3)";
+                        e.currentTarget.style.color = "rgba(255, 255, 255, 0.8)";
+                        e.currentTarget.style.backgroundColor = "transparent";
+                      }
+                    }}
+                  >
+                    {assetName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderAssetData = (data: AssetYieldData) => {
+    const bestOpportunity: YieldOpportunity | null = data.bestOpportunity || (data.opportunities && data.opportunities.length > 0 ? data.opportunities[0] : null) || null;
+    const alternatives = data.alternatives || (data.opportunities && data.opportunities.length > 1 ? data.opportunities.slice(1, 5) : []);
+    const bestApy = data.summary?.bestApy || data.bestApy;
+    const bestPlatform = data.summary?.bestPlatform || data.bestPlatform;
+    const avgApy = data.summary?.avgApy || data.avgApy;
+    const poolCount = data.summary?.poolCount || data.poolCount;
+
+    return (
+      <div>
         <div style={{ 
-          display: "grid", 
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
-          gap: "1.5rem",
-          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+          marginBottom: "2rem", 
+          padding: "2rem", 
+          backgroundColor: "transparent",
+          borderRadius: "1rem",
+          border: "1px solid rgba(53, 193, 159, 0.2)",
         }}>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>Best APY:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatApy(data.summary.bestApy)}</span>
-          </div>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>Best Platform:</strong>{" "}
-            <span style={{ color: "#fff" }}>{data.summary.bestPlatform}</span>
-          </div>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>Average APY:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatApy(data.summary.avgApy)}</span>
-          </div>
-          <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
-            <strong style={{ color: "#35c19f" }}>Total Pools:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{data.summary.poolCount}</span>
+          <h2 style={{ 
+            fontSize: "2rem", 
+            marginBottom: "1.5rem",
+            color: "#fff",
+            fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+          }}>
+            {data.asset} Yield Opportunities
+          </h2>
+          <div style={{ 
+            display: "grid", 
+            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
+            gap: "1.5rem",
+            fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+          }}>
+            <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
+              <strong style={{ color: "#35c19f" }}>Best APY:</strong>{" "}
+              <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatApy(bestApy)}</span>
+            </div>
+            <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
+              <strong style={{ color: "#35c19f" }}>Best Platform:</strong>{" "}
+              <span style={{ color: "#fff" }}>{bestPlatform}</span>
+            </div>
+            <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
+              <strong style={{ color: "#35c19f" }}>Average APY:</strong>{" "}
+              <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatApy(avgApy)}</span>
+            </div>
+            <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
+              <strong style={{ color: "#35c19f" }}>Total Pools:</strong>{" "}
+              <span style={{ color: "#fff", fontSize: "1.1rem" }}>{poolCount}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {data.bestOpportunity && (
+        {bestOpportunity && (
         <div style={{ marginBottom: "2rem" }}>
           <h2 style={{ fontSize: "1.5rem", marginBottom: "1rem" }}>🏆 Best Opportunity</h2>
           <div
@@ -178,39 +333,39 @@ export function YieldOpportunities() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
               <h3 style={{ fontSize: "1.25rem", margin: 0 }}>
-                {data.bestOpportunity.platform} - {data.bestOpportunity.asset}
+                {bestOpportunity.platform} - {bestOpportunity.asset}
               </h3>
               <div style={{ fontSize: "1.5rem", fontWeight: "bold", color: "#35c19f" }}>
-                {formatApy(data.bestOpportunity.apy)}
+                {formatApy(bestOpportunity.apy)}
               </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "1rem" }}>
               <div>
-                <strong>Base APY:</strong> {formatApy(data.bestOpportunity.apyBase)}
+                <strong>Base APY:</strong> {formatApy(bestOpportunity.apyBase)}
               </div>
               <div>
-                <strong>Reward APY:</strong> {formatApy(data.bestOpportunity.apyReward)}
+                <strong>Reward APY:</strong> {formatApy(bestOpportunity.apyReward)}
               </div>
               <div>
-                <strong>TVL:</strong> {formatUsd(data.bestOpportunity.tvl)}
+                <strong>TVL:</strong> {formatUsd(bestOpportunity.tvl)}
               </div>
               <div>
-                <strong>Chain:</strong> {data.bestOpportunity.chain}
+                <strong>Chain:</strong> {bestOpportunity.chain}
               </div>
               <div>
-                <strong>Type:</strong> {data.bestOpportunity.type}
+                <strong>Type:</strong> {bestOpportunity.type}
               </div>
               <div>
                 <strong>Risk:</strong>{" "}
-                <span style={{ color: getRiskColor(data.bestOpportunity.riskLevel) }}>
-                  {data.bestOpportunity.riskLevel.toUpperCase()}
+                <span style={{ color: getRiskColor(bestOpportunity.riskLevel) }}>
+                  {bestOpportunity.riskLevel.toUpperCase()}
                 </span>
               </div>
             </div>
-            {data.bestOpportunity.url && (
+            {bestOpportunity.url && (
               <div style={{ marginTop: "1rem" }}>
                 <a
-                  href={data.bestOpportunity.url}
+                  href={bestOpportunity.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{ color: "#007bff", textDecoration: "none" }}
@@ -223,7 +378,7 @@ export function YieldOpportunities() {
         </div>
       )}
 
-      {data.alternatives && data.alternatives.length > 0 && (
+      {alternatives && alternatives.length > 0 && (
         <div>
           <h2 style={{ 
             fontSize: "2rem", 
@@ -234,7 +389,7 @@ export function YieldOpportunities() {
             Alternative Opportunities
           </h2>
           <div style={{ display: "grid", gap: "1.5rem" }}>
-            {data.alternatives.map((opp, idx) => (
+            {alternatives.map((opp, idx) => (
               <div
                 key={idx}
                 style={{
@@ -273,7 +428,8 @@ export function YieldOpportunities() {
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   const renderTopOpportunities = (data: TopOpportunitiesData) => (
     <div>
@@ -385,19 +541,19 @@ export function YieldOpportunities() {
                 <h3 style={{ fontSize: "1.25rem", marginBottom: "0.5rem" }}>{assetData.asset}</h3>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.5rem", marginBottom: "1rem" }}>
                   <div>
-                    <strong>Best APY:</strong> {formatApy(assetData.summary.bestApy)}
+                    <strong>Best APY:</strong> {formatApy(assetData.bestApy)}
                   </div>
                   <div>
-                    <strong>Platform:</strong> {assetData.summary.bestPlatform}
+                    <strong>Platform:</strong> {assetData.bestPlatform}
                   </div>
                   <div>
-                    <strong>Pools:</strong> {assetData.summary.poolCount}
+                    <strong>Pools:</strong> {assetData.poolCount}
                   </div>
                 </div>
-                {assetData.bestOpportunity && (
+                {assetData.opportunities && assetData.opportunities.length > 0 && (
                   <div style={{ padding: "0.75rem", backgroundColor: "transparent", borderRadius: "0.25rem", border: "1px solid rgba(53, 193, 159, 0.2)" }}>
-                    <strong>{assetData.bestOpportunity.platform}</strong>: {formatApy(assetData.bestOpportunity.apy)} APY
-                    {" "}(TVL: {formatUsd(assetData.bestOpportunity.tvl)})
+                    <strong>{assetData.opportunities[0].platform}</strong>: {formatApy(assetData.opportunities[0].apy)} APY
+                    {" "}(TVL: {formatUsd(assetData.opportunities[0].tvl)})
                   </div>
                 )}
               </div>
@@ -430,7 +586,7 @@ export function YieldOpportunities() {
         
         <div style={{
           position: "absolute",
-          top: "100px",
+          top: "300px",
           left: 0,
           width: "100%",
           height: "calc(100% - 100px)",
@@ -443,8 +599,9 @@ export function YieldOpportunities() {
           paddingBottom: "15%",
         }}>
           <h1 style={{ 
-            fontSize: "4rem", 
-            marginBottom: "0.5rem",
+            fontSize: "2rem", 
+            marginBottom: "0.1rem",
+            marginTop: "100px",
             color: "#fff",
             textShadow: "0 0 20px rgba(53, 193, 159, 0.5)",
             fontWeight: "bold",
@@ -657,15 +814,61 @@ export function YieldOpportunities() {
           </div>
         )}
 
+        {/* Available Assets List - shown before fetching */}
+        {!result && !isLoading && (
+          <div style={{
+            marginBottom: "3rem",
+            padding: "2rem",
+            backgroundColor: "transparent",
+            borderRadius: "1rem",
+            border: "1px solid rgba(53, 193, 159, 0.2)",
+          }}>
+            <h2 style={{
+              fontSize: "1.75rem",
+              marginBottom: "1.5rem",
+              color: "#fff",
+              fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+            }}>
+              Available Assets for Yield Opportunities
+            </h2>
+            <p style={{
+              fontSize: "1rem",
+              color: "rgba(255, 255, 255, 0.7)",
+              marginBottom: "2rem",
+              fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+            }}>
+              Click on any asset below to auto-fill the search field, or leave empty to see all opportunities.
+            </p>
+            
+            {renderAvailableAssets()}
+          </div>
+        )}
+
       {result && (
         <>
-          {("bestOpportunity" in result) && renderAssetData(result as AssetYieldData)}
-          {("opportunities" in result) && renderTopOpportunities(result as TopOpportunitiesData)}
+          {("bestOpportunity" in result || ("summary" in result && "bestApy" in (result as any).summary)) && 
+            renderAssetData(result as AssetYieldData)}
+          {("opportunities" in result && Array.isArray((result as TopOpportunitiesData).opportunities)) && 
+            renderTopOpportunities(result as TopOpportunitiesData)}
         </>
-        )}
+      )}
+      
+      {result && 
+        ("opportunities" in result && Array.isArray((result as TopOpportunitiesData).opportunities) && (result as TopOpportunitiesData).opportunities.length === 0) && 
+        (!("bestOpportunity" in result)) && (
+        <div style={{
+          padding: "3rem",
+          textAlign: "center",
+          color: "rgba(255, 255, 255, 0.6)",
+          fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+        }}>
+          No yield opportunities found matching your criteria. Try adjusting your filters or check if the DeFi Llama API is available.
+        </div>
+      )}
       </div>
     </div>
   );
 }
+
 
 
