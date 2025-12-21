@@ -26,6 +26,15 @@ const corsResponseHeaders = {
 const wrappedFetch = async (request: Request): Promise<Response> => {
   const url = new URL(request.url);
   
+  // Handle OPTIONS requests for CORS preflight FIRST - before any other checks
+  // This must be handled before any other middleware to ensure CORS works
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: corsPreflightHeaders,
+    });
+  }
+  
   // Handle HEAD requests - return 200 OK without going through payment middleware
   // HEAD is just for CORS/COOP checks, shouldn't require payment
   if (request.method === "HEAD") {
@@ -74,15 +83,6 @@ const wrappedFetch = async (request: Request): Promise<Response> => {
         },
       }
     );
-  }
-  
-  // Handle OPTIONS requests for CORS preflight
-  // Allow all headers to prevent CORS issues
-  if (request.method === "OPTIONS") {
-    return new Response(null, {
-      status: 204,
-      headers: corsPreflightHeaders,
-    });
   }
   
   // For all other requests, use the app's fetch and add CORS headers
