@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { invokeEntrypoint } from "../lib/api";
 import { useWallet } from "../lib/useWallet";
 
@@ -55,6 +55,16 @@ export function YieldOpportunities() {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<AssetYieldData | TopOpportunitiesData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
 
   const handleFetch = async () => {
     if (!isConnected || !walletClient) {
@@ -232,18 +242,18 @@ export function YieldOpportunities() {
                   <button
                     key={assetName}
                     onClick={() => handleAssetClick(assetName)}
-                    style={{
-                      padding: "0.75rem 1.5rem",
-                      fontSize: "0.95rem",
-                      fontWeight: "500",
-                      color: isSelected ? "#35c19f" : "rgba(255, 255, 255, 0.8)",
-                      backgroundColor: isSelected ? "rgba(53, 193, 159, 0.1)" : "transparent",
-                      border: `1px solid ${isSelected ? "#35c19f" : "rgba(53, 193, 159, 0.3)"}`,
-                      borderRadius: "0.5rem",
-                      cursor: "pointer",
-                      transition: "all 0.3s ease",
-                      fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
-                    }}
+                  style={{
+                    padding: isMobile ? "0.5rem 1rem" : "0.75rem 1.5rem",
+                    fontSize: isMobile ? "0.85rem" : "0.95rem",
+                    fontWeight: "500",
+                    color: isSelected ? "#35c19f" : "rgba(255, 255, 255, 0.8)",
+                    backgroundColor: isSelected ? "rgba(53, 193, 159, 0.1)" : "transparent",
+                    border: `1px solid ${isSelected ? "#35c19f" : "rgba(53, 193, 159, 0.3)"}`,
+                    borderRadius: "0.5rem",
+                    cursor: "pointer",
+                    transition: "all 0.3s ease",
+                    fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+                  }}
                     onMouseEnter={(e) => {
                       if (!isSelected) {
                         e.currentTarget.style.borderColor = "#35c19f";
@@ -297,8 +307,8 @@ export function YieldOpportunities() {
           </h2>
           <div style={{ 
             display: "grid", 
-            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
-            gap: "1.5rem",
+            gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(200px, 1fr))", 
+            gap: isMobile ? "1rem" : "1.5rem",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
           }}>
             <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
@@ -450,13 +460,13 @@ export function YieldOpportunities() {
         </h2>
         <div style={{ 
           display: "grid", 
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", 
-          gap: "1.5rem",
+          gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(200px, 1fr))", 
+          gap: isMobile ? "1rem" : "1.5rem",
           fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
         }}>
           <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
             <strong style={{ color: "#35c19f" }}>Total TVL:</strong>{" "}
-            <span style={{ color: "#fff", fontSize: "1.1rem" }}>{formatUsd(data.summary.totalTvl)}</span>
+            <span style={{ color: "#fff", fontSize: isMobile ? "1rem" : "1.1rem" }}>{formatUsd(data.summary.totalTvl)}</span>
           </div>
           <div style={{ color: "rgba(255, 255, 255, 0.8)" }}>
             <strong style={{ color: "#35c19f" }}>Average APY:</strong>{" "}
@@ -476,7 +486,7 @@ export function YieldOpportunities() {
       {data.opportunities && data.opportunities.length > 0 && (
         <div style={{ marginBottom: "2rem" }}>
           <h2 style={{ 
-            fontSize: "2rem", 
+            fontSize: isMobile ? "1.5rem" : "2rem", 
             marginBottom: "1.5rem",
             color: "#fff",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
@@ -570,9 +580,10 @@ export function YieldOpportunities() {
       <div style={{ 
         position: "relative", 
         width: "100%", 
-        height: "60vh", 
+        height: isMobile ? "50vh" : "60vh", 
         overflow: "hidden",
         backgroundColor: "rgba(0, 0, 0, 0.8)",
+        paddingTop: isMobile ? "80px" : "0",
       }}>
         <div style={{
           position: "absolute",
@@ -586,7 +597,7 @@ export function YieldOpportunities() {
         
         <div style={{
           position: "absolute",
-          top: "300px",
+          top: isMobile ? "80px" : "100px",
           left: 0,
           width: "100%",
           height: "calc(100% - 100px)",
@@ -595,13 +606,12 @@ export function YieldOpportunities() {
           justifyContent: "flex-end",
           alignItems: "center",
           zIndex: 10,
-          padding: "2rem",
-          paddingBottom: "15%",
+          padding: isMobile ? "1rem" : "2rem",
+          paddingBottom: isMobile ? "10%" : "15%",
         }}>
           <h1 style={{ 
-            fontSize: "2rem", 
+            fontSize: isMobile ? "1.75rem" : "2rem", 
             marginBottom: "0.1rem",
-            marginTop: "100px",
             color: "#fff",
             textShadow: "0 0 20px rgba(53, 193, 159, 0.5)",
             fontWeight: "bold",
@@ -612,13 +622,14 @@ export function YieldOpportunities() {
           </h1>
           
           <p style={{ 
-            fontSize: "1.5rem", 
+            fontSize: isMobile ? "1rem" : "1.5rem", 
             color: "#35c19f",
-            marginBottom: "2rem",
+            marginBottom: isMobile ? "1.5rem" : "2rem",
             textShadow: "0 0 10px rgba(53, 193, 159, 0.3)",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             textAlign: "center",
             maxWidth: "800px",
+            padding: isMobile ? "0 1rem" : "0",
           }}>
             Get DeFi yield curve opportunities from Aave, Curve, and Pendle. Organized by asset with best APY and risk levels
           </p>
@@ -628,8 +639,8 @@ export function YieldOpportunities() {
               onClick={connect}
               disabled={isConnecting}
               style={{
-                padding: "1rem 3rem",
-                fontSize: "1.25rem",
+                padding: isMobile ? "0.75rem 2rem" : "1rem 3rem",
+                fontSize: isMobile ? "1rem" : "1.25rem",
                 fontWeight: "bold",
                 color: "#fff",
                 backgroundColor: "rgba(53, 193, 159, 0.6)",
@@ -641,6 +652,8 @@ export function YieldOpportunities() {
                 transition: "all 0.3s ease",
                 fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
                 opacity: isConnecting ? 0.6 : 1,
+                width: isMobile ? "auto" : "auto",
+                maxWidth: isMobile ? "90%" : "none",
               }}
               onMouseEnter={(e) => {
                 if (!isConnecting) {
@@ -658,18 +671,20 @@ export function YieldOpportunities() {
               {isConnecting ? "Connecting..." : "Connect Wallet"}
             </button>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem" }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "1rem", width: "100%", maxWidth: "800px" }}>
               <p style={{ 
                 marginBottom: "0.5rem",
                 color: "rgba(255, 255, 255, 0.8)",
                 fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+                fontSize: isMobile ? "0.9rem" : "1rem",
+                textAlign: "center",
               }}>
                 <strong>Connected:</strong>{" "}
                 <span style={{ fontFamily: "monospace", color: "#35c19f" }}>
                   {address?.slice(0, 6)}...{address?.slice(-4)}
                 </span>
               </p>
-              <div style={{ display: "flex", gap: "1rem", alignItems: "center", flexWrap: "wrap", justifyContent: "center" }}>
+              <div style={{ display: "flex", gap: isMobile ? "0.5rem" : "1rem", alignItems: "center", flexWrap: "wrap", justifyContent: "center", width: "100%" }}>
                 <label style={{ 
                   fontWeight: "500",
                   color: "rgba(255, 255, 255, 0.8)",
@@ -795,7 +810,7 @@ export function YieldOpportunities() {
       <div style={{ 
         maxWidth: "1200px", 
         margin: "0 auto", 
-        padding: "4rem 2rem",
+        padding: isMobile ? "2rem 1rem" : "4rem 2rem",
         backgroundColor: "rgba(0, 0, 0, 0.8)",
       }}>
         {error && (
@@ -818,13 +833,13 @@ export function YieldOpportunities() {
         {!result && !isLoading && (
           <div style={{
             marginBottom: "3rem",
-            padding: "2rem",
+            padding: isMobile ? "1.5rem" : "2rem",
             backgroundColor: "transparent",
             borderRadius: "1rem",
             border: "1px solid rgba(53, 193, 159, 0.2)",
           }}>
             <h2 style={{
-              fontSize: "1.75rem",
+              fontSize: isMobile ? "1.25rem" : "1.75rem",
               marginBottom: "1.5rem",
               color: "#fff",
               fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
@@ -832,7 +847,7 @@ export function YieldOpportunities() {
               Available Assets for Yield Opportunities
             </h2>
             <p style={{
-              fontSize: "1rem",
+              fontSize: isMobile ? "0.9rem" : "1rem",
               color: "rgba(255, 255, 255, 0.7)",
               marginBottom: "2rem",
               fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',

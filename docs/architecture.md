@@ -8,57 +8,43 @@ Lucid Signal is an Alpha Trading Signal Agent built on the Lucid Dreams platform
 
 ### High-Level Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Client (React Router)                     │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │
-│  │   Home Page  │  │  Funding     │  │  Memecoins   │       │
-│  │              │  │  Rates       │  │              │       │
-│  └──────────────┘  └──────────────┘  └──────────────┘       │
-│  ┌──────────────┐  ┌──────────────────────────────────┐     │
-│  │   Yield      │  │      Wallet Integration          │     │
-│  │ Opportunities│  │      (x402 Payment Handling)      │     │
-│  └──────────────┘  └──────────────────────────────────┘     │
-└─────────────────────────────────────────────────────────────┘
-                            │
-                            │ HTTP/REST API
-                            │ (x402 Payment Protocol)
-                            ▼
-┌─────────────────────────────────────────────────────────────┐
-│              Agent Server (AgentKit)                        │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              Entrypoint Handlers                      │  │
-│  │  • funding-rates                                     │  │
-│  │  • memecoin-alerts                                   │  │
-│  │  • yield-opportunities                               │  │
-│  └──────────────────────────────────────────────────────┘  │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              Service Layer                            │  │
-│  │  • fundingRates.ts                                   │  │
-│  │  • memecoins.ts                                      │  │
-│  │  • yieldCurves.ts                                    │  │
-│  └──────────────────────────────────────────────────────┘  │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              AI Integration (OpenRouter)              │  │
-│  │  • Trading Recommendations                           │  │
-│  │  • Memecoin Analysis                                 │  │
-│  └──────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────┘
-                            │
-                            │ API Calls
-                            ▼
-┌─────────────────────────────────────────────────────────────┐
-│              External Data Sources                          │
-│  • Hyperliquid API                                          │
-│  • Paradex API                                              │
-│  • Binance Futures API                                      │
-│  • Extended Exchange API                                    │
-│  • Pyth Network (Hermes)                                    │
-│  • DexScreener API                                          │
-│  • Jupiter API                                              │
-│  • CoinGecko API                                            │
-│  • DeFi Llama Yields API                                    │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Client["Client (React Router)"]
+        Home["Home Page"]
+        Funding["Funding Rates"]
+        Memecoins["Memecoins"]
+        Yield["Yield Opportunities"]
+        Wallet["Wallet Integration<br/>(x402 Payment)"]
+    end
+    
+    subgraph Server["Agent Server (AgentKit)"]
+        Entrypoints["Entrypoint Handlers"]
+        Services["Service Layer"]
+        AI["AI Integration<br/>(OpenRouter)"]
+        
+        Entrypoints --> Services
+        Services --> AI
+    end
+    
+    subgraph APIs["External Data Sources"]
+        Hyperliquid["Hyperliquid API"]
+        Paradex["Paradex API"]
+        Binance["Binance Futures API"]
+        Extended["Extended Exchange API"]
+        Pyth["Pyth Network<br/>(Hermes)"]
+        DexScreener["DexScreener API"]
+        Jupiter["Jupiter API"]
+        CoinGecko["CoinGecko API"]
+        DeFiLlama["DeFi Llama<br/>Yields API"]
+    end
+    
+    Client -->|"HTTP/REST API<br/>(x402 Payment Protocol)"| Server
+    Server --> APIs
+    
+    style Client fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+    style Server fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+    style APIs fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
 ```
 
 ## Technology Stack
@@ -87,6 +73,50 @@ Lucid Signal is an Alpha Trading Signal Agent built on the Lucid Dreams platform
 
 ### Frontend Components
 
+```mermaid
+graph TB
+    subgraph Routes["Route Components"]
+        Home["home.tsx<br/>Landing Page"]
+        Funding["funding.tsx<br/>Funding Rates"]
+        Memecoin["memecoin.tsx<br/>Memecoins"]
+        Yield["yield.tsx<br/>Yield Opportunities"]
+    end
+    
+    subgraph Core["Core Components"]
+        Nav["Navigation.tsx<br/>Main Navigation"]
+        Hero3D["Hero3D.tsx<br/>3D Background"]
+        FundingComp["FundingArbitrage.tsx<br/>Signals Display"]
+        MemecoinComp["MemecoinAlerts.tsx<br/>Token Alerts"]
+        YieldComp["YieldOpportunities.tsx<br/>Yield Display"]
+    end
+    
+    subgraph Shared["Shared Components"]
+        Wallet["useWallet Hook<br/>Wallet Integration"]
+        API["api.ts<br/>x402 Payment"]
+    end
+    
+    Home --> Hero3D
+    Home --> Nav
+    Funding --> FundingComp
+    Funding --> Nav
+    Memecoin --> MemecoinComp
+    Memecoin --> Nav
+    Yield --> YieldComp
+    Yield --> Nav
+    
+    FundingComp --> Wallet
+    MemecoinComp --> Wallet
+    YieldComp --> Wallet
+    
+    FundingComp --> API
+    MemecoinComp --> API
+    YieldComp --> API
+    
+    style Routes fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+    style Core fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+    style Shared fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+```
+
 #### Core Components
 - **Navigation.tsx**: Main navigation bar with mobile menu
 - **Hero3D.tsx**: 3D animated background for homepage
@@ -101,6 +131,28 @@ Lucid Signal is an Alpha Trading Signal Agent built on the Lucid Dreams platform
 - **yield.tsx**: Yield opportunities route
 
 ### Backend Services
+
+```mermaid
+graph LR
+    subgraph Services["Service Layer"]
+        FundingSvc["fundingRates.ts<br/>• Fetch rates<br/>• Price analysis<br/>• Arbitrage calc"]
+        MemecoinSvc["memecoins.ts<br/>• Trending tokens<br/>• New listings<br/>• AI analysis"]
+        YieldSvc["yieldCurves.ts<br/>• Yield opportunities<br/>• Asset organization<br/>• Caching"]
+    end
+    
+    subgraph Entrypoints["Entrypoint Handlers"]
+        FundingEP["funding-rates"]
+        MemecoinEP["memecoin-alerts"]
+        YieldEP["yield-opportunities"]
+    end
+    
+    FundingEP --> FundingSvc
+    MemecoinEP --> MemecoinSvc
+    YieldEP --> YieldSvc
+    
+    style Services fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+    style Entrypoints fill:#1a1a1a,stroke:#35c19f,stroke-width:2px
+```
 
 #### Service Layer
 1. **fundingRates.ts**
@@ -124,33 +176,63 @@ Lucid Signal is an Alpha Trading Signal Agent built on the Lucid Dreams platform
 ## Data Flow
 
 ### Request Flow
-1. User connects wallet (client-side)
-2. User triggers action (e.g., "Get Yield Opportunities")
-3. Frontend calls `invokeEntrypoint()` with wallet client
-4. `wrapFetchWithPayment()` intercepts request
-5. If no payment: Server returns 402 with payment requirements
-6. Client creates and signs payment transaction
-7. Client retries request with `X-PAYMENT` header
-8. Server validates payment and processes request
-9. Server calls appropriate service
-10. Service fetches data from external APIs
-11. AI analysis is generated (if applicable)
-12. Response is returned to client
-13. Client displays results
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Client
+    participant Wallet
+    participant Server
+    participant Service
+    participant ExternalAPI
+    participant AI
+    
+    User->>Client: Connect Wallet
+    Client->>Wallet: Request Connection
+    Wallet-->>Client: Connected
+    
+    User->>Client: Trigger Action (e.g., Get Yield Opportunities)
+    Client->>Client: invokeEntrypoint()
+    Client->>Client: wrapFetchWithPayment()
+    Client->>Server: Request (no payment)
+    Server-->>Client: 402 Payment Required
+    
+    Client->>Wallet: Create Payment Transaction
+    Wallet->>Wallet: Sign Transaction
+    Wallet-->>Client: Signed Transaction
+    
+    Client->>Server: Retry Request (X-PAYMENT header)
+    Server->>Server: Validate Payment
+    Server->>Service: Process Request
+    Service->>ExternalAPI: Fetch Data
+    ExternalAPI-->>Service: Return Data
+    Service->>AI: Generate Analysis (if needed)
+    AI-->>Service: Analysis Result
+    Service-->>Server: Processed Data
+    Server-->>Client: Response
+    Client->>Client: Display Results
+    Client-->>User: Show Data
+```
 
 ### Payment Flow (x402 Protocol)
-```
-Client Request → Server (402 Payment Required)
-                ↓
-Client Creates Payment Transaction
-                ↓
-Client Signs with Wallet
-                ↓
-Client Retries with X-PAYMENT Header
-                ↓
-Server Validates Payment
-                ↓
-Server Processes Request
+
+```mermaid
+flowchart TD
+    A[Client Request] --> B{Payment<br/>Required?}
+    B -->|No| C[Process Request]
+    B -->|Yes| D[Server Returns 402]
+    D --> E[Client Creates<br/>Payment Transaction]
+    E --> F[Client Signs<br/>with Wallet]
+    F --> G[Client Retries with<br/>X-PAYMENT Header]
+    G --> H{Payment<br/>Valid?}
+    H -->|No| I[Return Error]
+    H -->|Yes| C
+    C --> J[Return Response]
+    
+    style A fill:#1a1a1a,stroke:#35c19f
+    style D fill:#ff6b6b,stroke:#ff6b6b
+    style H fill:#ffc107,stroke:#ffc107
+    style J fill:#35c19f,stroke:#35c19f
 ```
 
 ## State Management

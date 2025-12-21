@@ -460,7 +460,7 @@ export function MemecoinAlerts() {
         height: isMobile ? "50vh" : "60vh", 
         overflow: "hidden",
         backgroundColor: "rgba(0, 0, 0, 0.8)",
-        paddingTop: isMobile ? "80px" : "0", // Add padding on mobile to account for header
+        paddingTop: isMobile ? "120px" : "0", // Add padding on mobile to account for header
       }}>
         <div style={{
           position: "absolute",
@@ -470,25 +470,28 @@ export function MemecoinAlerts() {
           height: "100%",
           background: "radial-gradient(circle at 30% 50%, rgba(53, 193, 159, 0.1) 0%, transparent 50%)",
           animation: "pulse 4s ease-in-out infinite",
+          zIndex: 1,
         }} />
         
         <div style={{
           position: "absolute",
-          top: "100px",
+          top: isMobile ? "120px" : "100px",
           left: 0,
           width: "100%",
-          height: "100%",
+          height: "calc(100% - 100px)",
           display: "flex",
           flexDirection: "column",
           justifyContent: "flex-end",
           alignItems: "center",
-          zIndex: 10,
+          zIndex: 15,
           padding: isMobile ? "1rem" : "2rem",
+          paddingTop: isMobile ? "3rem" : "0",
           paddingBottom: isMobile ? "10%" : "15%",
         }}>
           <h1 style={{ 
             fontSize: isMobile ? "2rem" : "4rem", 
             marginBottom: "0.1rem",
+            marginTop: isMobile ? "1.5rem" : "0",
             color: "#fff",
             textShadow: "0 0 20px rgba(53, 193, 159, 0.5)",
             fontWeight: "bold",
@@ -502,6 +505,7 @@ export function MemecoinAlerts() {
             fontSize: isMobile ? "1rem" : "1.5rem", 
             color: "#35c19f",
             marginBottom: "2rem",
+            marginTop: isMobile ? "1rem" : "0",
             textShadow: "0 0 10px rgba(53, 193, 159, 0.3)",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             textAlign: "center",
@@ -516,8 +520,8 @@ export function MemecoinAlerts() {
               onClick={connect}
               disabled={isConnecting}
               style={{
-                padding: "1rem 3rem",
-                fontSize: "1.25rem",
+                padding: isMobile ? "0.75rem 2rem" : "1rem 3rem",
+                fontSize: isMobile ? "1rem" : "1.25rem",
                 fontWeight: "bold",
                 color: "#fff",
                 backgroundColor: "rgba(53, 193, 159, 0.6)",
@@ -529,6 +533,10 @@ export function MemecoinAlerts() {
                 transition: "all 0.3s ease",
                 fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
                 opacity: isConnecting ? 0.6 : 1,
+                position: "relative",
+                zIndex: 20,
+                width: isMobile ? "auto" : "auto",
+                maxWidth: isMobile ? "90%" : "none",
               }}
               onMouseEnter={(e) => {
                 if (!isConnecting) {
@@ -658,7 +666,8 @@ export function MemecoinAlerts() {
       <div style={{ 
         maxWidth: "1200px", 
         margin: "0 auto", 
-        padding: "4rem 2rem",
+        padding: isMobile ? "2rem 1rem" : "4rem 2rem",
+        paddingTop: isMobile ? "3rem" : "4rem",
         backgroundColor: "#000",
       }}>
         {error && (

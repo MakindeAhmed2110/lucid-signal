@@ -326,30 +326,74 @@ Lucid Signal aggregates data from multiple external APIs to provide comprehensiv
 ### Data Aggregation
 
 #### Funding Rates
-1. Fetch from all exchanges in parallel
-2. Normalize data format
-3. Calculate averages and spreads
-4. Identify arbitrage opportunities
-5. Fetch price data from Pyth
-6. Perform technical analysis
-7. Generate AI recommendations
+
+```mermaid
+flowchart TD
+    A[Fetch Funding Rates] --> B[Parallel API Calls]
+    B --> C1[Hyperliquid]
+    B --> C2[Paradex]
+    B --> C3[Binance]
+    B --> C4[Extended]
+    
+    C1 --> D[Normalize Data Format]
+    C2 --> D
+    C3 --> D
+    C4 --> D
+    
+    D --> E[Calculate Averages & Spreads]
+    E --> F[Identify Arbitrage Opportunities]
+    F --> G[Fetch Price Data from Pyth]
+    G --> H[Perform Technical Analysis]
+    H --> I[Generate AI Recommendations]
+    I --> J[Return Results]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style J fill:#1a1a1a,stroke:#35c19f
+```
 
 #### Memecoins
-1. Search multiple queries on DexScreener
-2. Combine and deduplicate results
-3. Filter by quality criteria
-4. Calculate risk levels
-5. Detect new listings
-6. Generate AI analysis (batched)
+
+```mermaid
+flowchart TD
+    A[Fetch Memecoins] --> B[Multiple DexScreener Queries]
+    B --> C1[Search: solana]
+    B --> C2[Search: ethereum]
+    B --> C3[Search: trending]
+    B --> C4[Search: new listings]
+    
+    C1 --> D[Combine Results]
+    C2 --> D
+    C3 --> D
+    C4 --> D
+    
+    D --> E[Deduplicate by Address]
+    E --> F[Filter by Quality Criteria]
+    F --> G[Calculate Risk Levels]
+    G --> H[Detect New Listings]
+    H --> I[Generate AI Analysis<br/>Batched]
+    I --> J[Return Results]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style J fill:#1a1a1a,stroke:#35c19f
+```
 
 #### Yield Opportunities
-1. Fetch all pools from DeFi Llama
-2. Filter by platform (Aave, Curve, Pendle)
-3. Filter by minimum TVL and APY
-4. Normalize asset names
-5. Group by asset
-6. Sort by APY
-7. Calculate risk levels
+
+```mermaid
+flowchart TD
+    A[Fetch Yield Opportunities] --> B[DeFi Llama API]
+    B --> C[Filter by Platform<br/>Aave, Curve, Pendle]
+    C --> D[Filter by Min TVL & APY]
+    D --> E[Normalize Asset Names]
+    E --> F[Group by Asset]
+    F --> G[Sort by APY]
+    G --> H[Calculate Risk Levels]
+    H --> I[Cache Asset Previews]
+    I --> J[Return Results]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style J fill:#1a1a1a,stroke:#35c19f
+```
 
 ### Data Caching
 
@@ -455,3 +499,4 @@ Lucid Signal aggregates data from multiple external APIs to provide comprehensiv
 - **Analytics**: Advanced analytics and insights
 - **Predictions**: ML-based predictions
 - **Alerts**: Real-time alert system
+

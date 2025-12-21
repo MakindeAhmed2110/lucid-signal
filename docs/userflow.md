@@ -39,54 +39,56 @@ User visits → Homepage (/) → Hero Section
 ## 2. Funding Rate Arbitrage Flow
 
 ### Entry
+
+```mermaid
+flowchart LR
+    A[User Clicks<br/>Funding Rates] --> B[/funding route]
+    B --> C[FundingArbitrage<br/>Component]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style C fill:#1a1a1a,stroke:#35c19f
 ```
-User clicks "Funding Rates" → /funding route → FundingArbitrage component
+
+### User Journey
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Page
+    participant Wallet
+    participant Server
+    participant AI
+    
+    User->>Page: Visit /funding
+    Page->>User: Show Connect Wallet Button
+    
+    User->>Page: Click Connect Wallet
+    Page->>Wallet: Request Connection
+    Wallet->>User: Approve Connection
+    Wallet-->>Page: Connected Address
+    Page->>User: Show Get Funding Rates Button
+    
+    User->>Page: Click Get Funding Rates
+    Page->>Server: Request (no payment)
+    Server-->>Page: 402 Payment Required
+    Page->>Wallet: Create Payment Transaction
+    Wallet->>User: Approve Payment
+    Wallet-->>Page: Signed Transaction
+    Page->>Server: Retry with X-PAYMENT
+    
+    Server->>Server: Validate Payment
+    Server->>Server: Fetch Funding Rates
+    Server->>AI: Generate Trading Recommendations
+    AI-->>Server: Recommendations
+    Server-->>Page: Return Data
+    
+    Page->>User: Display Results<br/>(BTC, ETH, SOL, BNB)<br/>with AI Recommendations
 ```
 
 ### Initial State
 - **Hero Section**: Title and description
 - **Wallet Connection**: "Connect Wallet" button (if not connected)
 - **No Data**: Empty state until wallet connected and data fetched
-
-### User Journey
-
-#### Step 1: Connect Wallet
-1. User clicks "Connect Wallet"
-2. Wallet extension opens
-3. User approves connection
-4. Wallet address displayed
-5. "Get Funding Rates" button appears
-
-#### Step 2: Fetch Data
-1. User clicks "Get Funding Rates"
-2. Payment prompt appears (x402 protocol)
-3. User approves payment transaction
-4. Loading state: "Fetching..."
-5. Data fetched from backend
-
-#### Step 3: View Results
-1. **All Assets Displayed**: BTC, ETH, SOL, BNB
-2. **For Each Asset**:
-   - Funding rates from all exchanges
-   - Average rate and spread
-   - Arbitrage opportunity indicator
-   - Price analysis
-   - AI trading recommendation
-3. **AI Recommendation Card**:
-   - LONG/SHORT recommendation
-   - Confidence score
-   - Reasoning
-   - Key factors
-   - Risk level
-   - Leverage suggestion
-   - Entry, target, stop loss prices
-   - Watch out warnings
-
-#### Step 4: Interact with Data
-- **Expand/Collapse**: Asset details
-- **View Historical**: Historical data charts
-- **Copy Data**: Copy addresses or prices
-- **External Links**: Links to exchanges
 
 ### Mobile Experience
 - Responsive layout
@@ -161,8 +163,41 @@ User clicks "Memecoins" → /memecoin route → MemecoinAlerts component
 ## 4. Yield Opportunities Flow
 
 ### Entry
+
+```mermaid
+flowchart LR
+    A[User Clicks<br/>Yield Opportunities] --> B[/yield route]
+    B --> C[YieldOpportunities<br/>Component]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style C fill:#1a1a1a,stroke:#35c19f
 ```
-User clicks "Yield Opportunities" → /yield route → YieldOpportunities component
+
+### User Journey
+
+```mermaid
+flowchart TD
+    A[Visit /yield] --> B[View Available Assets]
+    B --> C{Wallet<br/>Connected?}
+    C -->|No| D[Connect Wallet]
+    C -->|Yes| E[Set Filters<br/>Optional]
+    D --> E
+    E --> F{Select Asset?}
+    F -->|Yes| G[Click Asset from List<br/>Auto-fills Input]
+    F -->|No| H[Leave Empty]
+    G --> I[Click Get Yield Opportunities]
+    H --> I
+    I --> J[Payment Prompt]
+    J --> K[Approve Payment]
+    K --> L[Fetching Data]
+    L --> M{Asset<br/>Selected?}
+    M -->|Yes| N[Asset-Specific Results<br/>Best Opportunity<br/>Alternatives]
+    M -->|No| O[Top Opportunities<br/>Market Summary<br/>By Asset Section]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style J fill:#ffc107,stroke:#ffc107
+    style N fill:#1a1a1a,stroke:#35c19f
+    style O fill:#1a1a1a,stroke:#35c19f
 ```
 
 ### Initial State
@@ -170,56 +205,6 @@ User clicks "Yield Opportunities" → /yield route → YieldOpportunities compon
 - **Available Assets List**: Displayed before fetching
 - **Filter Controls**: Asset, Min APY, Max Risk
 - **Wallet Connection**: Required
-
-### User Journey
-
-#### Step 1: View Available Assets
-- **Stablecoins**: USDC, USDT, DAI, etc.
-- **Ethereum Variants**: ETH, stETH, rETH, etc.
-- **Bitcoin Variants**: WBTC, BTC, tBTC, etc.
-- **Other Tokens**: AAVE, CRV, CVX, PENDLE
-- **Click Asset**: Auto-fills asset input field
-
-#### Step 2: Connect Wallet
-- Same as other flows
-
-#### Step 3: Set Filters (Optional)
-- **Asset**: Type or select from list
-- **Min APY**: Minimum yield percentage
-- **Max Risk**: Low, Medium, High, or Any
-
-#### Step 4: Fetch Data
-1. User clicks "Get Yield Opportunities"
-2. Payment prompt
-3. User approves
-4. Loading state
-5. Data fetched
-
-#### Step 5: View Results
-
-##### If Specific Asset Selected
-- **Asset Summary**:
-  - Best APY
-  - Best platform
-  - Average APY
-  - Total pools
-- **Best Opportunity Card**:
-  - Platform and asset
-  - APY breakdown (base + reward)
-  - TVL
-  - Chain and type
-  - Risk level
-  - External link
-- **Alternative Opportunities**: Other pools for same asset
-
-##### If No Asset Selected (Top Opportunities)
-- **Market Summary**:
-  - Total TVL
-  - Average APY
-  - Top platform
-  - Total pools
-- **Top Opportunities List**: Highest APY opportunities
-- **By Asset Section**: Grouped by asset
 
 ### Mobile Experience
 - Collapsible sections
@@ -321,6 +306,42 @@ User clicks "Yield Opportunities" → /yield route → YieldOpportunities compon
 
 ## 8. User Journey Summary
 
+### User Journey Types
+
+```mermaid
+flowchart TD
+    A[User Arrives] --> B{User Type}
+    
+    B -->|First-Time| C[First-Time User Journey]
+    B -->|Returning| D[Returning User Journey]
+    B -->|Power User| E[Power User Journey]
+    
+    C --> C1[View Homepage]
+    C1 --> C2[Explore Features]
+    C2 --> C3[Select Feature]
+    C3 --> C4[Connect Wallet]
+    C4 --> C5[Make Payment]
+    C5 --> C6[View Results]
+    C6 --> C7[Explore Other Features]
+    
+    D --> D1[Land on Page]
+    D1 --> D2{Wallet<br/>Connected?}
+    D2 -->|Yes| D3[Fetch Data]
+    D2 -->|No| D4[Connect Wallet]
+    D4 --> D3
+    D3 --> D5[View Results]
+    
+    E --> E1[Direct Navigation]
+    E1 --> E2[Use Filters/Search]
+    E2 --> E3[Compare Assets]
+    E3 --> E4[Use AI Recommendations]
+    E4 --> E5[Explore Historical Data]
+    
+    style C fill:#35c19f,stroke:#35c19f,color:#000
+    style D fill:#35c19f,stroke:#35c19f,color:#000
+    style E fill:#35c19f,stroke:#35c19f,color:#000
+```
+
 ### First-Time User
 1. Lands on homepage
 2. Views hero section
@@ -382,3 +403,4 @@ User clicks "Yield Opportunities" → /yield route → YieldOpportunities compon
 - Lazy loading of components
 - Code splitting
 - Optimized images and assets
+

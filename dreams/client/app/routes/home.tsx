@@ -13,6 +13,7 @@ export function meta({}: Route.MetaArgs) {
 export default function Home() {
   const [showFeatures, setShowFeatures] = useState(false);
   const [displayedText, setDisplayedText] = useState("");
+  const [isMobile, setIsMobile] = useState(false);
   const fullText = "Lucid Signal";
   
   useEffect(() => {
@@ -29,6 +30,15 @@ export default function Home() {
     
     return () => clearInterval(typingInterval);
   }, [fullText]);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
 
   const services = [
     {
@@ -63,23 +73,26 @@ export default function Home() {
           top: 0,
           left: 0,
           width: "100%",
-          padding: "2rem",
+          padding: isMobile ? "1rem" : "2rem",
           zIndex: 15,
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          flexWrap: "wrap",
+          gap: isMobile ? "0.5rem" : "0",
         }}>
           {/* Logo on the left */}
           <img
             src="/logo.jpg"
             alt="Lucid Signal Logo"
             style={{
-              width: "60px",
-              height: "60px",
+              width: isMobile ? "40px" : "60px",
+              height: isMobile ? "40px" : "60px",
               borderRadius: "50%",
               objectFit: "cover",
               display: "block",
               border: "2px solid rgba(53, 193, 159, 0.3)",
+              flexShrink: 0,
             }}
             onError={(e) => {
               console.error("Failed to load logo image");
@@ -90,8 +103,9 @@ export default function Home() {
           {/* Social links on the right */}
           <div style={{
             display: "flex",
-            gap: "1.5rem",
+            gap: isMobile ? "0.75rem" : "1.5rem",
             alignItems: "center",
+            flexWrap: "wrap",
           }}>
             <a
               href="https://x.com/use_lucid"
@@ -101,7 +115,7 @@ export default function Home() {
                 color: "#fff",
                 textDecoration: "none",
                 fontFamily: '"JetBrains Mono", monospace',
-                fontSize: "1rem",
+                fontSize: isMobile ? "0.85rem" : "1rem",
                 fontStyle: "italic",
                 transition: "all 0.3s ease",
                 animation: "pulse 2s ease-in-out infinite",
@@ -115,7 +129,7 @@ export default function Home() {
                 e.currentTarget.style.textShadow = "none";
               }}
             >
-              X/Twitter
+              {isMobile ? "X" : "X/Twitter"}
             </a>
             <a
               href="https://github.com/MakindeAhmed2110/lucid-signal"
@@ -125,7 +139,7 @@ export default function Home() {
                 color: "#fff",
                 textDecoration: "none",
                 fontFamily: '"JetBrains Mono", monospace',
-                fontSize: "1rem",
+                fontSize: isMobile ? "0.85rem" : "1rem",
                 fontStyle: "italic",
                 transition: "all 0.3s ease",
                 animation: "pulse 2s ease-in-out infinite",
@@ -157,13 +171,13 @@ export default function Home() {
           alignItems: "center",
           zIndex: 10,
           background: "linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.7))",
-          padding: "2rem",
-          paddingTop: "40%",
-          paddingBottom: "20%",
+          padding: isMobile ? "1rem" : "2rem",
+          paddingTop: isMobile ? "30%" : "40%",
+          paddingBottom: isMobile ? "10%" : "20%",
         }}>
           {/* Logo with typing animation */}
           <h1 style={{ 
-            fontSize: "4rem", 
+            fontSize: isMobile ? "2.5rem" : "4rem", 
             marginBottom: "0.5rem",
             color: "#fff",
             textShadow: "0 0 20px rgba(53, 193, 159, 0.5)",
@@ -171,8 +185,9 @@ export default function Home() {
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
             display: "inline-block",
             position: "relative",
-            minHeight: "5.5rem",
-            paddingBottom: "5%",
+            minHeight: isMobile ? "3rem" : "5.5rem",
+            paddingBottom: isMobile ? "2%" : "5%",
+            textAlign: "center",
           }}>
             <span style={{
               display: "inline-block",
@@ -186,11 +201,13 @@ export default function Home() {
           
           {/* One-line description */}
           <p style={{ 
-            fontSize: "1.5rem", 
+            fontSize: isMobile ? "1rem" : "1.5rem", 
             color: "#35c19f",
-            marginBottom: "2rem",
+            marginBottom: isMobile ? "1.5rem" : "2rem",
             textShadow: "0 0 10px rgba(53, 193, 159, 0.3)",
             fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+            textAlign: "center",
+            padding: isMobile ? "0 1rem" : "0",
           }}>
             Alpha Trading Signal Agent on Lucid
           </p>
@@ -199,8 +216,8 @@ export default function Home() {
           <button
             onClick={() => setShowFeatures(!showFeatures)}
             style={{
-              padding: "1rem 3rem",
-              fontSize: "1.25rem",
+              padding: isMobile ? "0.75rem 2rem" : "1rem 3rem",
+              fontSize: isMobile ? "1rem" : "1.25rem",
               fontWeight: "bold",
               color: "#fff",
               backgroundColor: showFeatures ? "rgba(53, 193, 159, 0.8)" : "rgba(53, 193, 159, 0.6)",
@@ -212,6 +229,8 @@ export default function Home() {
               transition: "all 0.3s ease",
               transform: showFeatures ? "scale(0.95)" : "scale(1)",
               fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
+              width: isMobile ? "auto" : "auto",
+              maxWidth: isMobile ? "90%" : "none",
             }}
             onMouseEnter={(e) => {
               if (!showFeatures) {
@@ -231,23 +250,24 @@ export default function Home() {
 
           {/* Built on Daydreams */}
           <div style={{
-            marginTop: "2rem",
+            marginTop: isMobile ? "1.5rem" : "2rem",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             gap: "0.5rem",
             fontFamily: '"JetBrains Mono", monospace',
-            fontSize: "0.9rem",
+            fontSize: isMobile ? "0.75rem" : "0.9rem",
             fontStyle: "italic",
             color: "rgba(255, 255, 255, 0.7)",
+            flexWrap: "wrap",
           }}>
             <span>Built on</span>
             <img
               src="/daydreams.png"
               alt="Daydreams Logo"
               style={{
-                width: "20px",
-                height: "20px",
+                width: isMobile ? "16px" : "20px",
+                height: isMobile ? "16px" : "20px",
                 objectFit: "contain",
               }}
               onError={(e) => {
@@ -293,12 +313,13 @@ export default function Home() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(2, 1fr)",
-                gap: "2rem",
-                maxWidth: "900px",
-                width: "90%",
+                gridTemplateColumns: isMobile ? "1fr" : "repeat(2, 1fr)",
+                gap: isMobile ? "0.75rem" : "2rem",
+                maxWidth: isMobile ? "85%" : "900px",
+                width: isMobile ? "85%" : "90%",
                 zIndex: 21,
                 animation: "popIn 0.5s ease",
+                padding: isMobile ? "0.5rem" : "0",
               }}
             >
               {services.map((service, index) => (
@@ -307,10 +328,10 @@ export default function Home() {
                   to={service.path}
                   onClick={() => setShowFeatures(false)}
                   style={{
-                    padding: "3rem 2rem",
+                    padding: isMobile ? "1.25rem 1rem" : "3rem 2rem",
                     backgroundColor: "rgba(255, 255, 255, 0.1)",
                     backdropFilter: "blur(20px)",
-                    borderRadius: "1rem",
+                    borderRadius: isMobile ? "0.75rem" : "1rem",
                     border: "2px solid rgba(53, 193, 159, 0.3)",
                     textDecoration: "none",
                     color: "#fff",
@@ -326,21 +347,25 @@ export default function Home() {
                     fontFamily: '"PolySans Neutral", ui-sans-serif, system-ui, sans-serif',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "scale(1.05)";
-                    e.currentTarget.style.borderColor = "rgba(53, 193, 159, 0.8)";
-                    e.currentTarget.style.boxShadow = "0 0 40px rgba(53, 193, 159, 0.4)";
+                    if (!isMobile) {
+                      e.currentTarget.style.transform = "scale(1.05)";
+                      e.currentTarget.style.borderColor = "rgba(53, 193, 159, 0.8)";
+                      e.currentTarget.style.boxShadow = "0 0 40px rgba(53, 193, 159, 0.4)";
+                    }
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "scale(1)";
-                    e.currentTarget.style.borderColor = "rgba(53, 193, 159, 0.3)";
-                    e.currentTarget.style.boxShadow = "0 0 30px rgba(53, 193, 159, 0.2)";
+                    if (!isMobile) {
+                      e.currentTarget.style.transform = "scale(1)";
+                      e.currentTarget.style.borderColor = "rgba(53, 193, 159, 0.3)";
+                      e.currentTarget.style.boxShadow = "0 0 30px rgba(53, 193, 159, 0.2)";
+                    }
                   }}
                 >
-                  <div style={{ fontSize: "4rem", marginBottom: "1rem" }}>{service.icon}</div>
-                  <h2 style={{ fontSize: "1.75rem", marginBottom: "0.5rem", color: "#35c19f" }}>
+                  <div style={{ fontSize: isMobile ? "2rem" : "4rem", marginBottom: isMobile ? "0.5rem" : "1rem" }}>{service.icon}</div>
+                  <h2 style={{ fontSize: isMobile ? "1rem" : "1.75rem", marginBottom: isMobile ? "0.25rem" : "0.5rem", color: "#35c19f" }}>
                     {service.title}
                   </h2>
-                  <p style={{ fontSize: "0.9rem", color: "rgba(255, 255, 255, 0.8)", lineHeight: "1.5" }}>
+                  <p style={{ fontSize: isMobile ? "0.75rem" : "0.9rem", color: "rgba(255, 255, 255, 0.8)", lineHeight: isMobile ? "1.4" : "1.5" }}>
                     {service.description}
                   </p>
                 </Link>

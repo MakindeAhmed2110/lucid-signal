@@ -118,6 +118,35 @@ Lucid Signal uses AI-powered analysis to provide trading recommendations and tok
 
 **Model**: GPT-4o-mini (OpenAI)
 
+**AI Processing Flow**
+
+```mermaid
+flowchart TD
+    A[Token Data] --> B[Token Metrics]
+    B --> C[Price Data]
+    B --> D[Volume Data]
+    B --> E[Liquidity Data]
+    B --> F[Transaction Data]
+    
+    C --> G[Batch Processing]
+    D --> G
+    E --> G
+    F --> G
+    
+    G --> H[Construct AI Prompt]
+    H --> I[OpenRouter API<br/>GPT-4o-mini]
+    I --> J[AI Sentiment Analysis]
+    J --> K{Analysis<br/>Success?}
+    K -->|Yes| L[Parse Response]
+    K -->|No| M[Skip Token]
+    L --> N[Sentiment Score]
+    N --> O[Return to Client]
+    
+    style A fill:#35c19f,stroke:#35c19f,color:#000
+    style I fill:#1a1a1a,stroke:#35c19f
+    style N fill:#1a1a1a,stroke:#35c19f
+```
+
 **Input Data**:
 - Token symbol and name
 - Network (Solana or Ethereum)
@@ -419,3 +448,4 @@ YOUR_SITE_NAME=Lucid Signal  # For OpenRouter rankings
 - Performance tracking system (future)
 - User rating system (future)
 - A/B testing (future)
+

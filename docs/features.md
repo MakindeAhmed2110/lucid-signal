@@ -227,3 +227,4 @@ Finds the best DeFi yield opportunities across Aave, Curve, and Pendle, organize
 - Advanced filtering options
 - Export functionality
 - API access for developers
+
